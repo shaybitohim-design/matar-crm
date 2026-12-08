@@ -107,6 +107,11 @@ main{max-width:1500px}
 .cp-sw[aria-checked=true]{background:#2f6fde}.cp-sw[aria-checked=true] i{inset-inline-start:21px}
 .cp-new{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:200px;cursor:pointer;color:var(--mute);font:600 15px Assistant,sans-serif}
 .cp-new span{font-size:34px;color:#2f6fde;line-height:1}
+
+.phst{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;margin:-4px 0 12px;flex-wrap:wrap}
+.phst>span{width:10px;height:10px;border-radius:50%;background:#9aa}.phst.ready>span{background:#22a55b}.phst.connecting>span{background:#e8a20a}.phst.error>span{background:var(--hot)}
+.callbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:color-mix(in srgb,var(--navy) 8%,var(--panel));border-radius:10px;padding:8px 12px;margin-bottom:10px}
+.callbar.on{background:color-mix(in srgb,#22a55b 14%,var(--panel))}.callbar #callTimer{font-weight:800;font-size:18px}
 </style>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>

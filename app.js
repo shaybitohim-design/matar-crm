@@ -54,7 +54,7 @@ async function afterLogin(){
   const tabs=tabsFor(me.role);
   const hv=(location.hash||'').slice(1);view=tabs.some(t=>t[0]===hv)?hv:tabs[0][0];
   $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="chpw">החלפת סיסמה</button><button id="logout">יציאה</button>`;
-  if(me.role!=='seller')listen();
+  if(me.role!=='seller'){listen();const sv=sipSaved();if(sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
 }
@@ -119,7 +119,7 @@ function survey(){
   // middle: dialer or customer card
   let mid;
   if(!cur){
-    mid=`<div class="tc-dial card"><h2>הפעלת חייגן אוטומטי</h2>
+    mid=`<div class="tc-dial card"><h2>הפעלת חייגן אוטומטי</h2><div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="b" id="phoneBtn" style="min-height:34px;padding:4px 12px">חיבור טלפון</button>`:''}</div>
      ${dialOn?`<label for="dialList">קמפיין</label><select id="dialList" aria-label="מעבר קמפיין">${opt(lists.map(x=>[String(x.id),x.name]),dialList)}</select><div class="wait" style="justify-content:center;margin:14px 0"><span class="pulse"></span><b>זמינה – ממתינה לשיחה</b></div>
        <form id="lookup"><label for="ph">כשהשיחה מתחברת – מספר הלקוח</label><input id="ph" class="phone" inputmode="tel" autocomplete="off" placeholder="050-0000000"><div class="btns"><button class="b p" type="submit">פתיחת כרטיס לקוח</button><button class="b" type="button" id="dialOff">הפסקה</button></div></form>`
      :`<select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
@@ -127,7 +127,7 @@ function survey(){
        <p class="mute" style="margin:10px 0 0">החיבור הישיר לחייגן של ויסנטר מתוך האתר בבנייה. עד אז: מתחברים בתוסף של ויסנטר, וכשהשיחה מגיעה מקלידים את המספר.</p>`}</div>`;
   }else{
     const l=cur, v=k=>esc(l[k]??'');
-    mid=`<div class="card cust"><div class="row" style="align-items:center"><div style="flex:3 1 240px"><span class="tag ok">בשיחה</span>${l.id&&l.stage!=='pool'?` <span class="tag">${esc(STAGE[l.stage]||'')}</span>`:''}
+    mid=`<div class="card cust">${callBar()}<div class="row" style="align-items:center"><div style="flex:3 1 240px"><span class="tag ok">בשיחה</span>${l.id&&l.stage!=='pool'?` <span class="tag">${esc(STAGE[l.stage]||'')}</span>`:''}
     <input id="c_name" class="phone" style="margin-top:8px" value="${v('name')}" placeholder="שם הלקוח" aria-label="שם הלקוח">
     <div class="mute" dir="ltr" style="text-align:right">${esc(showPhone(l.phone))}</div>
     <div class="mute">${l.id?(listName(l.list_id)?'קמפיין: '+esc(listName(l.list_id)):'')+(l.calls?' · שיחה מספר '+(l.calls+1):''):'מספר שלא נמצא ברשימות'}${l.extra?' · '+esc(l.extra):''}</div></div></div>
@@ -195,7 +195,60 @@ function users(){
   return `<div class="info">משתמש חדש פותחים ב-Supabase: Authentication ← Users ← Add user (אימייל + סיסמה). הוא יופיע כאן כ"סוקרת", ופה קובעים לו שם ותפקיד.</div>
   <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
-function render(){if(!me)return;renderTabs();app.innerHTML=({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus()}
+let skipKeep=false;
+function render(){if(!me)return;if(!skipKeep&&cur&&$('c_name'))Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus()}
+
+
+// ---------- browser phone (Voicenter WebRTC via opensips-js) ----------
+const SIP_DOMAIN='sip09.voicenter.co';
+const SIP_EXT=[['F2ErFBxO','משתמש 1 (שלוחה 11)'],['gBPQJGLB','משתמש 2 (שלוחה 12)']];
+const phone={ua:null,state:'off',callId:null,start:0,muted:false,ended:false,timer:null};
+const phoneLbl=()=>({off:'טלפון לא מחובר',connecting:'מתחבר לטלפון…',ready:'טלפון מחובר',error:'שגיאה בחיבור הטלפון'})[phone.state];
+function loadOjs(){return window.OpensipsJS?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@voicenter-team/opensips-js@1.0.148/dist/opensips-js.iife.js';s.onload=ok;s.onerror=()=>no(new Error('טעינת רכיב הטלפון נכשלה'));document.head.appendChild(s)})}
+function sipSaved(){try{return JSON.parse(localStorage.getItem('matar.sip')||'null')}catch(e){return null}}
+function phoneDialog(msg){
+  const sv=sipSaved()||{};
+  modal(`<h2>חיבור הטלפון</h2><p class="mute">פעם אחת בכל מחשב. את סיסמת ה-SIP רואים בממשק של ויסנטר: הגדרות ← שלוחות ← סמל העין ליד "סיסמת SIP".</p>
+  <form id="sipForm"><label for="sipU">שלוחה</label><select id="sipU">${opt(SIP_EXT,sv.u||'')}</select>
+  <label for="sipP">סיסמת SIP</label><input id="sipP" type="password" dir="ltr" autocomplete="off" required>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input id="sipR" type="checkbox" style="width:auto;min-height:0" checked> לזכור במחשב הזה</label>
+  ${msg?`<div class="alert" style="margin-top:10px">${esc(msg)}</div>`:''}
+  <div class="btns"><button class="b p" type="submit">חיבור</button><button class="b" type="button" data-close>ביטול</button></div></form>`);
+}
+async function phoneConnect(u,p){
+  phone.state='connecting';render();
+  try{
+    await loadOjs();
+    const Cls=window.OpensipsJS.default||window.OpensipsJS;
+    if(phone.ua){try{phone.ua.stop&&phone.ua.stop()}catch(e){}}
+    const ua=new Cls({configuration:{session_timers:false,uri:`sip:${u}@${SIP_DOMAIN}`,password:p},socketInterfaces:[`wss://${SIP_DOMAIN}`],sipDomain:SIP_DOMAIN,sipOptions:{session_timers:false,extraHeaders:[],pcConfig:{}},modules:['audio']});
+    phone.ua=ua;
+    ua.on('ready',v=>{if(v){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render();toast('הטלפון מחובר')}});
+    ua.on('connection',v=>{if(!v&&phone.state==='ready'){phone.state='connecting';render()}else if(v&&phone.state!=='ready'){phone.state='ready';render()}});
+    ua.on('changeActiveCalls',onCalls);
+    ua.on('unregistered',()=>{phone.state='error';render()});
+    ua.on('registrationFailed',()=>{phone.state='error';render();phoneDialog('ההתחברות נכשלה. בדקו את סיסמת ה-SIP.')});
+    ua.begin();
+    setTimeout(()=>{if(phone.state==='connecting'){phone.state='error';render();phoneDialog('לא הצלחתי להתחבר לשרת של ויסנטר. בדקו את הסיסמה או את האינטרנט.')}},15000);
+  }catch(e){phone.state='error';render();phoneDialog(e.message||'שגיאה')}
+}
+function onCalls(calls){
+  const ids=Object.keys(calls||{});
+  if(phone.callId&&!ids.includes(phone.callId)){ // call ended
+    phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();return}
+  if(!phone.callId&&ids.length){
+    const id=ids[0],c=calls[id];phone.callId=id;phone.ended=false;phone.start=Date.now();
+    if(c.direction==='incoming'&&!c._is_confirmed){try{phone.ua.audio.answerCall(id)}catch(e){console.error(e)}}
+    const num=c._remote_identity?._uri?._user||'';
+    clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
+    if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}
+  }
+}
+function callBar(){
+  if(phone.callId)return `<div class="callbar on"><span class="pulse"></span><b>בשיחה</b> <span id="callTimer" dir="ltr">00:00</span><span style="flex:1"></span><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div>`;
+  if(phone.ended)return `<div class="callbar"><b>השיחה הסתיימה</b> – ממלאים את הפרטים ובוחרים תוצאה</div>`;
+  return '';
+}
 
 // ---------- customer card ----------
 async function openCard(raw){
@@ -205,11 +258,11 @@ async function openCard(raw){
   if(error){fail(error);return}
   cur=l||{phone:p,name:'',extra:'',stage:'pool',calls:0};
   if(!data.mine)data=await load('survey');
-  render();$('c_name')?.focus();
+  skipKeep=true;render();$('c_name')?.focus();
 }
 function readCard(){const g=id=>($(id)?.value||'').trim();return {name:g('c_name'),insurance:g('c_ins'),id_num:g('c_id'),birth:g('c_birth')||null,id_issue:g('c_issue')||null,email:g('c_mail'),notes:g('c_notes'),cb_date:g('c_cbd')||null,cb_time:g('c_cbt')}}
 async function outcome(o){
-  if(o==='close'){cur=null;clearPhoneParam();render();return}
+  if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}cur=null;phone.ended=false;clearPhoneParam();render();return}
   const f=readCard();
   if(o==='cb'&&!f.cb_date)f.cb_date=dLocal(new Date(Date.now()+864e5));
   const stage=o==='na'?(cur.stage&&!['pool','na'].includes(cur.stage)?cur.stage:'na'):o;
@@ -221,7 +274,7 @@ async function outcome(o){
   if(res.error){btns.forEach(b=>b.disabled=false);fail(res.error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:res.data.id,user_id:me.id,action:o}).then(()=>{});
   toast({hot:'הליד עבר לחלוקה',cb:'נקבעה שיחה חוזרת',no:'סומן לא רלוונטי',na:'נשמר'}[o]);
-  cur=null;clearPhoneParam();await refresh();
+  cur=null;phone.ended=false;clearPhoneParam();await refresh();
 }
 function clearPhoneParam(){try{if(location.search)history.replaceState(null,'',location.pathname+'#'+view)}catch(e){}}
 
@@ -282,6 +335,7 @@ document.addEventListener('submit',async e=>{
     if(error){setPwView('לא הצלחתי לשמור: '+error.message);return}
     afterLogin.pwDone=true;try{history.replaceState(null,'',location.pathname)}catch(_){}toast('הסיסמה נשמרה');afterLogin();
   }
+  if(e.target.id==='sipForm'){const u=$('sipU').value,p=$('sipP').value;if($('sipR').checked){try{localStorage.setItem('matar.sip',JSON.stringify({u,p}))}catch(_){}}closeModal();phoneConnect(u,p);return}
   if(e.target.id==='lookup')openCard($('ph').value);
   if(e.target.id==='sform'){sQuery=$('sq').value.trim();const q=sQuery.replace(/[%,()]/g,'');const p=q.replace(/\D/g,'');let r=sb.from('leads').select(COLS).limit(50);r=p.length>=4?r.ilike('phone','%'+p+'%'):r.ilike('name','%'+q+'%');const {data:d,error}=await r;if(error){fail(error);return}sResults=d||[];render()}
 });
@@ -291,8 +345,11 @@ document.addEventListener('click',async e=>{
   if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
   if(t.dataset.st&&t.closest('.tc-tabs')){sTab=t.dataset.st;render();return}
-  if(t.id==='dialOn'){dialOn=true;render();return}
-  if(t.id==='dialOff'){dialOn=false;render();return}
+  if(t.id==='dialOn'){dialOn=true;if(phone.state==='ready'){try{phone.ua.audio.setDND(false)}catch(e){}}render();return}
+  if(t.id==='dialOff'){dialOn=false;if(phone.ua){try{phone.ua.audio.setDND(true)}catch(e){}}render();return}
+  if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
+  if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
+  if(t.id==='muteBtn'){try{phone.muted?phone.ua.audio.unmute():phone.ua.audio.mute();phone.muted=!phone.muted;render()}catch(e){fail(e)}return}
   if(t.dataset.o){outcome(t.dataset.o);return}
   if(t.dataset.open){openCard(t.dataset.open);return}
   if(t.dataset.give){const s=app.querySelector(`[data-as="${t.dataset.give}"]`).value;if(!s){toast('בחרו מוכרן');return}t.disabled=true;
