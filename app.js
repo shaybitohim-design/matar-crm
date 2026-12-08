@@ -174,7 +174,8 @@ function lists(){
      ${adm?`<button class="cp-sw" role="switch" aria-checked="${b.active}" data-toggle="${b.id}" aria-label="הפעלת קמפיין"><i></i></button>`:`<span class="tag${b.active?' ok':''}">${b.active?'פעיל':'כבוי'}</span>`}</div>
      <div class="cp-g"><div><span class="mute">לידים פעילים</span><b>${(+x.active_leads||0).toLocaleString('he-IL')}</b>${+x.handled_today?`<em>+${x.handled_today} היום</em>`:''}</div><div><span class="mute">סה"כ ברשימה</span><b>${t.toLocaleString('he-IL')}</b></div>
      <div><span class="mute">ממתינים לחיוג</span><b>${(+x.waiting||0).toLocaleString('he-IL')}</b></div><div><span class="mute">שיחות מעקב להיום</span><b>${(+x.cb_today||0).toLocaleString('he-IL')}</b></div></div>
-     ${rows.map(([l,n,p])=>`<div class="cp-r"><span>${l} <span class="mute">(${p})</span></span><b>${n.toLocaleString('he-IL')}</b></div>`).join('')}</div>`};
+     ${rows.map(([l,n,p])=>`<div class="cp-r"><span>${l} <span class="mute">(${p})</span></span><b>${n.toLocaleString('he-IL')}</b></div>`).join('')}
+     ${adm?`<div class="cp-r"><span>נשלחו לחייגן <b>${(+b.sent||0).toLocaleString('he-IL')}</b></span><span><select data-cnt="${b.id}" aria-label="כמה מספרים לשלוח"><option>20</option><option selected>50</option><option>100</option><option>300</option><option>1000</option></select> <button class="btn" data-push="${b.id}">שליחה לחייגן</button></span></div>`:''}</div>`};
   const newCard=adm?`<button class="cp cp-new" id="newCamp"><span>+</span>קמפיין חדש</button>`:'';
   return `<h2>קמפיינים</h2><div class="cps">${newCard}${lists.filter(b=>b.active).map(card).join('')}</div>
   ${adm&&data.showNew?`<div class="card" id="newBox"><h2>קמפיין חדש</h2><p class="mute">קובץ Excel או CSV. המערכת מזהה לבד את עמודת הטלפון ואת עמודת השם. מספרים כפולים או לא תקינים מסוננים, ומספר שכבר קיים במערכת נשאר בקמפיין הקודם שלו.</p>
@@ -359,6 +360,14 @@ document.addEventListener('click',async e=>{
     const {error}=await sb.from('leads').update({stage:'seller',seller_id:s,status:'חדש',assigned_at:new Date().toISOString()}).eq('id',t.dataset.give);
     if(error){t.disabled=false;fail(error);return}toast('הליד חולק ל'+pname(s));refresh();return}
   if(t.id==='newCamp'){data.showNew=!data.showNew;render();if(data.showNew)$('bname')?.focus();return}
+  if(t.dataset.push){const id=t.dataset.push;const n=+(document.querySelector(`[data-cnt="${id}"]`)?.value||50);const b=data.lists.find(x=>String(x.id)===id);
+    if(!confirm(`לשלוח ${n} מספרים מהקמפיין "${b.name}" לחייגן של ויסנטר? החייגן יתחיל להתקשר אליהם בשעות הפעילות.`))return;
+    t.disabled=true;t.textContent='שולח...';
+    const {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+id,limit:n}});
+    t.disabled=false;t.textContent='שליחה לחייגן';
+    if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}toast('השליחה נכשלה: '+m);return}
+    toast(r.sent?`נשלחו ${r.sent} מספרים לחייגן`+(r.tried>r.sent?` (${r.tried-r.sent} נדחו)`:''):(r.message||'לא נשלח כלום: '+JSON.stringify(r.voicenter)));
+    b.sent=(+b.sent||0)+(r.sent||0);render();return}
   if(t.dataset.toggle){const b=data.lists.find(x=>String(x.id)===t.dataset.toggle);const v=!b.active;const {error}=await sb.from('lists').update({active:v}).eq('id',b.id);if(error){fail(error);return}b.active=v;toast(v?'הקמפיין הופעל':'הקמפיין כובה');render();return}
   if(t.id==='saveList'){saveList();return}
   if(t.id==='cancelImp'){parsed=null;$('preview').innerHTML='';$('file').value='';return}
