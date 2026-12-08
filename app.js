@@ -35,16 +35,25 @@ function loginView(msg){
   <label for="pw">סיסמה</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" required>
   <div class="btns"><button class="b p" type="submit" id="loginBtn">כניסה</button></div>${msg?`<div class="alert" style="margin-top:12px">${esc(msg)}</div>`:''}</form></div>`;
 }
+function setPwView(msg){
+  $('tabs').innerHTML='';
+  app.innerHTML=`<div class="login card"><h2>בחירת סיסמה</h2><p class="mute">בחרו סיסמה לכניסה למערכת (לפחות 8 תווים).</p>
+  <form id="pwForm"><label for="np1">סיסמה חדשה</label><input id="np1" type="password" autocomplete="new-password" dir="ltr" minlength="8" required>
+  <label for="np2">שוב, לאימות</label><input id="np2" type="password" autocomplete="new-password" dir="ltr" minlength="8" required>
+  <div class="btns"><button class="b p" type="submit" id="pwBtn">שמירת הסיסמה</button></div>${msg?`<div class="alert" style="margin-top:12px">${esc(msg)}</div>`:''}</form></div>`;
+}
+const needPw=/type=(invite|recovery|signup)/.test(location.hash);
 async function afterLogin(){
   const {data:{user}}=await sb.auth.getUser();
   if(!user){loginView();return}
+  if(needPw&&!afterLogin.pwDone){setPwView();return}
   const {data:prof,error}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
   if(error||!prof||!prof.active){await sb.auth.signOut();loginView('המשתמש לא פעיל. פנו למנהל.');return}
   me=prof;
   const {data:ps}=await sb.from('profiles').select('*').order('full_name');people=ps||[];
   const tabs=tabsFor(me.role);
   const hv=(location.hash||'').slice(1);view=tabs.some(t=>t[0]===hv)?hv:tabs[0][0];
-  $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="logout">יציאה</button>`;
+  $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="chpw">החלפת סיסמה</button><button id="logout">יציאה</button>`;
   if(me.role!=='seller')listen();
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
@@ -235,11 +244,18 @@ document.addEventListener('submit',async e=>{
     if(error){loginView('אימייל או סיסמה שגויים');return}
     afterLogin();
   }
+  if(e.target.id==='pwForm'){
+    const a=$('np1').value,b=$('np2').value;if(a!==b){setPwView('הסיסמאות לא זהות');return}
+    $('pwBtn').disabled=true;const {error}=await sb.auth.updateUser({password:a});
+    if(error){setPwView('לא הצלחתי לשמור: '+error.message);return}
+    afterLogin.pwDone=true;try{history.replaceState(null,'',location.pathname)}catch(_){}toast('הסיסמה נשמרה');afterLogin();
+  }
   if(e.target.id==='lookup')openCard($('ph').value);
 });
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='logout'){if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut();me=null;cur=null;loginView();return}
+  if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
   if(t.dataset.o){outcome(t.dataset.o);return}
   if(t.dataset.open){openCard(t.dataset.open);return}
