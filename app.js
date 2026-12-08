@@ -228,7 +228,9 @@ async function phoneConnect(u,p){
     ua.on('registered',()=>{if(!mine())return;if(phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render()}});
     ua.on('connection',v=>{if(!mine())return;if(!v){phone.state='connecting';render()}});
     ua.on('changeActiveCalls',c=>{if(mine())onCalls(c)});
-    ua.on('registrationFailed',()=>{if(!mine())return;phone.state='error';render();phoneDialog('ההתחברות נכשלה. בדקו את סיסמת ה-SIP.')});
+    ua.on('registrationFailed',e=>{if(!mine())return;const cause=(e&&e.cause)||'';const code=e&&e.response&&e.response.status_code;console.warn('SIP registrationFailed',cause,code);
+      if(/Authentication|Rejected/i.test(cause)||code===401||code===403){phone.state='error';render();phoneDialog('ויסנטר דחה את הסיסמה ('+(code||cause)+'). העתיקו את סיסמת ה-SIP מהממשק של ויסנטר והדביקו.')}
+      else{phone.state='connecting';render();toast('החיבור לטלפון נפל ('+(cause||code||'?')+') – מתחבר מחדש…');setTimeout(()=>{if(mine()&&phone.state!=='ready'){try{ua.register()}catch(_){}}},3000)}});
     ua.begin();
     setTimeout(()=>{if(phone.ua===ua&&phone.state==='connecting'){phone.state='error';render();phoneDialog('לא הצלחתי להתחבר לשרת של ויסנטר. בדקו את הסיסמה או את האינטרנט.')}},15000);
   }catch(e){phone.state='error';render();phoneDialog(e.message||'שגיאה')}
