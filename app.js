@@ -224,8 +224,9 @@ async function phoneConnect(u,p){
     const ua=new Cls({configuration:{session_timers:false,uri:`sip:${u}@${SIP_DOMAIN}`,password:p},socketInterfaces:[`wss://${SIP_DOMAIN}`],sipDomain:SIP_DOMAIN,sipOptions:{session_timers:false,extraHeaders:[],pcConfig:{}},modules:['audio']});
     phone.ua=ua;
     const mine=()=>phone.ua===ua; // ignore events from an older connection
-    ua.on('ready',v=>{if(!mine())return;if(v){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render();toast('הטלפון מחובר')}});
-    ua.on('connection',v=>{if(!mine())return;phone.state=v?'ready':'connecting';render()});
+    ua.on('ready',v=>{if(!mine())return;if(v&&phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render();toast('הטלפון מחובר')}});
+    ua.on('registered',()=>{if(!mine())return;if(phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render()}});
+    ua.on('connection',v=>{if(!mine())return;if(!v){phone.state='connecting';render()}});
     ua.on('changeActiveCalls',c=>{if(mine())onCalls(c)});
     ua.on('registrationFailed',()=>{if(!mine())return;phone.state='error';render();phoneDialog('ההתחברות נכשלה. בדקו את סיסמת ה-SIP.')});
     ua.begin();
