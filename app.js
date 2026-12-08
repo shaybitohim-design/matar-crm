@@ -124,7 +124,7 @@ function survey(){
        <form id="lookup"><label for="ph">כשהשיחה מתחברת – מספר הלקוח</label><input id="ph" class="phone" inputmode="tel" autocomplete="off" placeholder="050-0000000"><div class="btns"><button class="b p" type="submit">פתיחת כרטיס לקוח</button><button class="b" type="button" id="dialOff">הפסקה</button></div></form>`
      :`<select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
        <button class="b p tc-go" id="dialOn" ${dialList?'':'disabled'}>הפעלת חייגן אוטומטי</button>
-       <p class="mute" style="margin:10px 0 0">החיבור הישיר לחייגן של ויסנטר מתוך האתר בבנייה. עד אז: מתחברים בתוסף של ויסנטר, וכשהשיחה מגיעה מקלידים את המספר.</p>`}</div>`;
+       <p class="mute" style="margin:10px 0 0">מחברים את הטלפון, בוחרים קמפיין ומפעילים. שיחה שנכנסת נענית לבד, וכרטיס הלקוח נפתח.</p>`}</div>`;
   }else{
     const l=cur, v=k=>esc(l[k]??'');
     mid=`<div class="card cust">${callBar()}<div class="row" style="align-items:center"><div style="flex:3 1 240px"><span class="tag ok">בשיחה</span>${l.id&&l.stage!=='pool'?` <span class="tag">${esc(STAGE[l.stage]||'')}</span>`:''}
@@ -220,16 +220,16 @@ async function phoneConnect(u,p){
   try{
     await loadOjs();
     const Cls=window.OpensipsJS.default||window.OpensipsJS;
-    if(phone.ua){try{phone.ua.stop&&phone.ua.stop()}catch(e){}}
+    if(phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(e){}}
     const ua=new Cls({configuration:{session_timers:false,uri:`sip:${u}@${SIP_DOMAIN}`,password:p},socketInterfaces:[`wss://${SIP_DOMAIN}`],sipDomain:SIP_DOMAIN,sipOptions:{session_timers:false,extraHeaders:[],pcConfig:{}},modules:['audio']});
     phone.ua=ua;
-    ua.on('ready',v=>{if(v){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render();toast('הטלפון מחובר')}});
-    ua.on('connection',v=>{if(!v&&phone.state==='ready'){phone.state='connecting';render()}else if(v&&phone.state!=='ready'){phone.state='ready';render()}});
-    ua.on('changeActiveCalls',onCalls);
-    ua.on('unregistered',()=>{phone.state='error';render()});
-    ua.on('registrationFailed',()=>{phone.state='error';render();phoneDialog('ההתחברות נכשלה. בדקו את סיסמת ה-SIP.')});
+    const mine=()=>phone.ua===ua; // ignore events from an older connection
+    ua.on('ready',v=>{if(!mine())return;if(v){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render();toast('הטלפון מחובר')}});
+    ua.on('connection',v=>{if(!mine())return;phone.state=v?'ready':'connecting';render()});
+    ua.on('changeActiveCalls',c=>{if(mine())onCalls(c)});
+    ua.on('registrationFailed',()=>{if(!mine())return;phone.state='error';render();phoneDialog('ההתחברות נכשלה. בדקו את סיסמת ה-SIP.')});
     ua.begin();
-    setTimeout(()=>{if(phone.state==='connecting'){phone.state='error';render();phoneDialog('לא הצלחתי להתחבר לשרת של ויסנטר. בדקו את הסיסמה או את האינטרנט.')}},15000);
+    setTimeout(()=>{if(phone.ua===ua&&phone.state==='connecting'){phone.state='error';render();phoneDialog('לא הצלחתי להתחבר לשרת של ויסנטר. בדקו את הסיסמה או את האינטרנט.')}},15000);
   }catch(e){phone.state='error';render();phoneDialog(e.message||'שגיאה')}
 }
 function onCalls(calls){
