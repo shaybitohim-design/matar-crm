@@ -247,16 +247,33 @@ async function feedDialer(listId){if(!listId)return;
   const {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:50}});
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}toast('לא הצלחתי להכניס מספרים לחייגן: '+m);return}
   toast(r.sent?`החייגן מתחיל לחייג – נכנסו ${r.sent} מספרים`:'החייגן פעיל. אין מספרים חדשים בקמפיין הזה (מספרים שכבר נשלחו ממשיכים בניסיונות החוזרים)')}
+function startCallUi(id,num){phone.callId=id;phone.ended=false;phone.start=Date.now();
+  clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
+  if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}}
+function answer(id){return Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).catch(e=>{console.error(e);toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
+let ringCtx=null,ringTimer=null;
+function ringStart(name,num,id){ringStop();const d=document.createElement('div');d.id='ringBox';
+  d.style.cssText='position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#1f4e78;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:17px';
+  d.innerHTML=`<span>📞 שיחה נכנסת: <b>${esc(name||showPhone(num)||'מספר חסוי')}</b>${name?` <span dir="ltr">${esc(showPhone(num))}</span>`:''}</span><button class="b p" id="ringAns" style="background:#1d9e5a;color:#fff">ענה</button><button class="b h" id="ringRej">דחה</button>`;
+  document.body.appendChild(d);d.dataset.id=id;d.dataset.num=num;
+  try{ringCtx=ringCtx||new (window.AudioContext||window.webkitAudioContext)();const beep=()=>{const o=ringCtx.createOscillator(),g=ringCtx.createGain();o.frequency.value=440;g.gain.value=.08;o.connect(g);g.connect(ringCtx.destination);o.start();setTimeout(()=>o.stop(),400)};beep();ringTimer=setInterval(beep,1500)}catch(e){}}
+function ringStop(){clearInterval(ringTimer);ringTimer=null;const d=$('ringBox');if(d)d.remove();phone.ringId=null}
+async function isDialerLead(num){const p=normPhone(num);if(!p)return false;
+  try{const q=sb.from('leads').select('id').eq('phone',p).eq('sent_to_dialer',true).limit(1);const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:null}),1500))]);return !!(r.data&&r.data.length)}catch(e){return false}}
 function onCalls(calls){
   const ids=Object.keys(calls||{});
+  if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
     phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();return}
-  if(!phone.callId&&ids.length){
-    const id=ids[0],c=calls[id];phone.callId=id;phone.ended=false;phone.start=Date.now();
-    if(c.direction==='incoming'&&!c._is_confirmed){Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).catch(e=>{console.error(e);toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
-    const num=c._remote_identity?._uri?._user||'';
-    clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
-    if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}
+  if(!phone.callId&&!phone.ringId&&ids.length){
+    const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
+    if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
+    phone.ringId=id;
+    // a customer the dialer called while the surveyor is in dialer mode goes straight in (like ToChat); any other incoming call rings with answer / decline
+    (async()=>{const auto=dialOn&&await isDialerLead(num);if(phone.ringId!==id)return;
+      if(auto){phone.ringId=null;answer(id);startCallUi(id,num);return}
+      let name='';try{const p=normPhone(num);if(p){const {data}=await sb.from('leads').select('name').eq('phone',p).maybeSingle();name=data?.name||''}}catch(e){}
+      if(phone.ringId===id)ringStart(name,num,id)})();
   }
 }
 function callBar(){
@@ -363,6 +380,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
   if(t.id==='dialOff'){dialOn=false;render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
+  if(t.id==='ringAns'){const d=$('ringBox');const id=d.dataset.id,num=d.dataset.num;ringStop();answer(id);startCallUi(id,num);return}
+  if(t.id==='ringRej'){const d=$('ringBox');const id=d.dataset.id;ringStop();try{phone.ua.audio.terminateCall(id)}catch(e){}return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
   if(t.id==='muteBtn'){try{phone.muted?phone.ua.audio.unmute():phone.ua.audio.mute();phone.muted=!phone.muted;render()}catch(e){fail(e)}return}
   if(t.dataset.o){outcome(t.dataset.o);return}
