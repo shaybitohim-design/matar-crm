@@ -181,7 +181,13 @@ function survey(){
   const perf=`${kpi('⟲',cbs.length,'שיחות מעקב להיום')}${kpi('₪',closed,'עסקאות סגורות')}${kpi('👤',newCalls,'שיחות עם לקוחות חדשים')}${kpi('☎',mine.length,'סה"כ שיחות שנוהלו היום')}${(()=>{const av=availSec(),tk=talkToday;const pct=av>60&&tk!=null?Math.min(100,Math.round(tk/av*100)):null;
      return kpi('◷',tk==null?'—':hms(tk),'זמן בשיחה היום')+kpi('⏱',hms(av),'זמן זמינה בחייגן היום')+`<div class="t2-kpi" style="${pct!=null&&pct<75?'border-color:#fc4929':''}"><span class="t2-kic">%</span><div><div class="t2-kbig" style="color:${pct==null?'inherit':pct>=75?'#0cc13f':'#fc4929'}">${pct==null?'—':pct+'%'}</div><div class="mute">ניצולת: זמן בשיחה מתוך זמן זמינה (יעד 75%–80%)</div></div></div>`})()}`;
   const tab=cur?lTab:'perf';
-  const acts=lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
+  const adminHand=cur&&me.role==='admin'&&['hot','seller'].includes(cur.stage);
+  const acts=adminHand?`<div class="t2-bt">${cur.stage==='hot'?'ליד לחלוקה':'הליד אצל '+esc(pname(cur.seller_id))}</div>
+    <div class="info">הועבר על ידי <b>${esc(pname(cur.surveyor_id)||'—')}</b>${cur.handled_at?' · '+esc(fmtTime(cur.handled_at)):''}</div>
+    ${cur.notes?`<div class="t2-bub"><b>הערות הסוקרת:</b> ${esc(cur.notes)}</div>`:''}
+    <label class="t2-in">${cur.stage==='hot'?'העברה למוכרן':'העברה למוכרן אחר'}<select id="c_assign"><option value="">בחירה</option>${opt(sellers().map(p=>[p.id,p.full_name]),cur.stage==='seller'?cur.seller_id:'')}</select></label>
+    <button class="t2-fubtn on" id="assignBtn">העבר</button>
+    <div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
     <button class="t2-fubtn${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
     <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">✓ מעוניין – העבר לאיציק</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
     <button class="t2-link" data-pick="na" style="${pick==='na'?'font-weight:800':''}">${pick==='na'?'● ':''}לא ענה / ניתק</button>
@@ -197,13 +203,13 @@ const statusTag=s=>{const c={'נסגר':'ok','הצעה נשלחה':'warn','חד�
 function dist(){
   const {hot=[],sel=[]}=data;const urgent=hot.filter(l=>l.cb_date===today());const S=sellers().map(p=>[p.id,p.full_name]);
   return `${urgent.map(l=>`<div class="alert"><b>שיחה חוזרת היום${l.cb_time?' ב־'+esc(l.cb_time):''}:</b> ${esc(l.name||showPhone(l.phone))} (מ${esc(pname(l.surveyor_id))}) – צריך לחלק עכשיו.</div>`).join('')}
-  <div class="card"><h2>לידים חמים לחלוקה (${hot.length})</h2>${hot.length?`<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>סוקרת</th><th>מה יש לו</th><th>הערות</th><th>למוכרן</th><th></th></tr></thead><tbody>${hot.map(l=>`<tr><td><b>${esc(l.name||'—')}</b><br><span class="mute" dir="ltr">${esc(showPhone(l.phone))}</span></td><td>${esc(pname(l.surveyor_id))}<br><span class="mute">${esc(fmtTime(l.handled_at))}</span></td><td>${esc(l.insurance)}</td><td>${esc(l.notes)}${l.cb_date?`<br><span class="tag warn">לחזור ${esc(l.cb_date===today()?'היום':l.cb_date)} ${esc(l.cb_time||'')}</span>`:''}</td><td><select data-as="${l.id}" aria-label="מוכרן"><option value="">בחירה</option>${opt(S,'')}</select></td><td><button class="b p" data-give="${l.id}">העבר</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">אין לידים שמחכים לחלוקה</div>'}</div>
-  <div class="card"><h2>לידים אצל המוכרנים (${sel.length})</h2><p class="mute">אפשר להעביר כל ליד למוכרן אחר.</p>${sel.length?`<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>מוכרן</th><th>סטטוס</th><th>שיחה חוזרת</th><th>העברה</th></tr></thead><tbody>${sel.map(l=>`<tr><td>${esc(l.name||showPhone(l.phone))}<br><span class="mute">מ${esc(pname(l.surveyor_id))}</span></td><td>${esc(pname(l.seller_id))}</td><td>${statusTag(l.status)}</td><td class="n">${esc(l.seller_cb||'')}</td><td><select data-re="${l.id}" aria-label="העברה">${opt(S,l.seller_id)}</select></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא חולקו לידים</div>'}</div>`;
+  <div class="card"><h2>לידים חמים לחלוקה (${hot.length})</h2>${hot.length?`<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>סוקרת</th><th>מה יש לו</th><th>הערות</th><th>למוכרן</th><th></th></tr></thead><tbody>${hot.map(l=>`<tr><td><b>${esc(l.name||'—')}</b><br><span class="mute" dir="ltr">${esc(showPhone(l.phone))}</span><br><button class="t2-link" data-lead="${l.id}">פתיחת הליד ›</button></td><td>${esc(pname(l.surveyor_id))}<br><span class="mute">${esc(fmtTime(l.handled_at))}</span></td><td>${esc(l.insurance)}</td><td>${esc(l.notes)}${l.cb_date?`<br><span class="tag warn">לחזור ${esc(l.cb_date===today()?'היום':l.cb_date)} ${esc(l.cb_time||'')}</span>`:''}</td><td><select data-as="${l.id}" aria-label="מוכרן"><option value="">בחירה</option>${opt(S,'')}</select></td><td><button class="b p" data-give="${l.id}">העבר</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">אין לידים שמחכים לחלוקה</div>'}</div>
+  <div class="card"><h2>לידים אצל המוכרנים (${sel.length})</h2><p class="mute">אפשר להעביר כל ליד למוכרן אחר.</p>${sel.length?`<div class="scroll"><table class="stack"><thead><tr><th>לקוח</th><th>מוכרן</th><th>סטטוס</th><th>שיחה חוזרת</th><th>העברה</th></tr></thead><tbody>${sel.map(l=>`<tr><td>${esc(l.name||showPhone(l.phone))}<br><span class="mute">מ${esc(pname(l.surveyor_id))}</span><br><button class="t2-link" data-lead="${l.id}">פתיחת הליד ›</button></td><td>${esc(pname(l.seller_id))}</td><td>${statusTag(l.status)}</td><td class="n">${esc(l.seller_cb||'')}</td><td><select data-re="${l.id}" aria-label="העברה">${opt(S,l.seller_id)}</select></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא חולקו לידים</div>'}</div>`;
 }
 function seller(){
   const {mine=[]}=data;const open=mine.filter(l=>!['נסגר','לא רלוונטי'].includes(l.status));const due=open.filter(l=>l.seller_cb&&l.seller_cb<=today());
   return `<div class="stats"><div class="card"><div class="mute">לידים פתוחים</div><div class="big">${open.length}</div></div><div class="card"><div class="mute">לחזור היום</div><div class="big">${due.length}</div></div><div class="card"><div class="mute">נסגרו</div><div class="big">${mine.filter(l=>l.status==='נסגר').length}</div></div></div>
-  ${mine.length?mine.map(l=>`<div class="card"><b style="font-size:19px">${esc(l.name||'—')}</b> ${statusTag(l.status)}<div class="mute"><span dir="ltr">${esc(showPhone(l.phone))}</span> · מ${esc(pname(l.surveyor_id))} · ${esc(fmtTime(l.assigned_at))}</div>
+  ${mine.length?mine.map(l=>`<div class="card"><b style="font-size:19px">${esc(l.name||'—')}</b> ${statusTag(l.status)} <button class="t2-link" data-lead="${l.id}">פתיחת הליד ›</button><div class="mute"><span dir="ltr">${esc(showPhone(l.phone))}</span> · מ${esc(pname(l.surveyor_id))} · ${esc(fmtTime(l.assigned_at))}</div>
   <div class="mute" style="margin-top:6px">יש לו היום: ${esc(l.insurance||'—')}${l.notes?' · '+esc(l.notes):''}</div>
   <div class="f2" style="font-size:15px;margin-top:6px">${[['ת.ז.',l.id_num],['תאריך לידה',l.birth],['הנפקת ת.ז.',l.id_issue],['אימייל',l.email]].map(([a,b])=>`<div><span class="mute">${a}:</span> ${esc(b||'—')}</div>`).join('')}</div>
   <div class="f2"><div><label>סטטוס</label><select data-f="status" data-id="${l.id}">${opt(STATUS.map(s=>[s,s]),l.status||'חדש')}</select></div><div><label>שיחה חוזרת</label><input type="date" data-f="seller_cb" data-id="${l.id}" value="${esc(l.seller_cb||'')}"></div><div><label>מחיר הצעה (₪ לחודש)</label><input inputmode="decimal" data-f="price" data-id="${l.id}" value="${esc(l.price??'')}"></div></div>
@@ -316,6 +322,23 @@ async function isDialerLead(num){const p=normPhone(num);if(!p||!dialList)return 
 async function logInvite(c,num){try{const rq=c._request||{};const h={};for(const [k,v] of Object.entries(rq.headers||{})){if(/auth/i.test(k))continue;h[k]=(v||[]).map(x=>String(x.raw||x.parsed||x)).join(' | ').slice(0,300)}
   const p=normPhone(num);if(!p)return;const {data:l}=await sb.from('leads').select('id').eq('phone',p).maybeSingle();if(!l)return;
   await sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:'sip_invite',data:{dialOn,dialList,from:String(rq.from||''),headers:h}})}catch(e){console.warn('logInvite',e)}}
+async function leadModal(id){
+  const [{data:l},{data:ev}]=await Promise.all([sb.from('leads').select(COLS).eq('id',id).single(),sb.from('lead_events').select('action,data,at,user_id').eq('lead_id',id).order('at').limit(300)]);
+  if(!l){toast('הליד לא נמצא');return}
+  const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',l.phone).order('at').limit(100);
+  const {data:li}=l.list_id?await sb.from('lists').select('name').eq('id',l.list_id).maybeSingle():{data:null};
+  const spk=x=>({Speaker0:'נציג/ה',Speaker1:'לקוח/ה'}[x]||x||'');
+  const items=[...(ev||[]).filter(e=>e.action!=='sip_invite').map(e=>({at:e.at,html:`<b>${esc(EV[e.action]||e.action)}</b> · <span class="mute">${esc(pname(e.user_id))}</span>${(e.data?.text||e.data?.notes)?`<div class="t2-bub">${esc(e.data.text||e.data.notes)}</div>`:''}`})),
+    ...(cl||[]).map(c=>{const ans=/ANSWER/i.test(c.status||'');const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(spk(String(t.speaker??'')))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
+      return {at:c.at,html:`<b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${Math.floor((c.duration||0)/60)}:${pad((c.duration||0)%60)} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}
+      ${c.record_url&&ans?`<div><a class="t2-rec" href="${esc(c.record_url)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a></div>`:''}${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr" open><summary>תמלול השיחה</summary>${tr}</details>`:''}`}})].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  const f=(a,b)=>`<div><span class="mute">${a}:</span> ${esc(b||'—')}</div>`;
+  modal(`<h2>${esc(l.name||showPhone(l.phone))}</h2>
+   <div class="info" style="margin-bottom:10px">הועבר על ידי <b>${esc(pname(l.surveyor_id)||'—')}</b>${l.handled_at?' · '+esc(fmtTime(l.handled_at)):''}${l.seller_id?` · אצל <b>${esc(pname(l.seller_id))}</b>`:''} · קמפיין: ${esc(li?.name||'—')}</div>
+   <div class="f2" style="font-size:15px">${f('טלפון',showPhone(l.phone))}${f('מה יש לו היום',l.insurance)}${f('ת.ז.',l.id_num)}${f('תאריך לידה',l.birth)}${f('הנפקת ת.ז.',l.id_issue)}${f('אימייל',l.email)}${f('שיחה חוזרת',[l.cb_date,l.cb_time].filter(Boolean).join(' '))}</div>
+   ${l.notes?`<div class="t2-bub" style="margin-top:8px"><b>הערות הסוקרת:</b> ${esc(l.notes)}</div>`:''}
+   <h3 style="margin:14px 0 6px">היסטוריה ושיחות</h3><div style="max-height:45vh;overflow-y:auto">${items.length?items.map(x=>`<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(x.at))}</span><span class="t2-evdot"></span><div class="t2-evb">${x.html}</div></div>`).join(''):'<div class="t2-empty">אין עדיין היסטוריה</div>'}</div>
+   <div class="btns"><button class="b" data-close>סגירה</button></div>`)}
 function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
@@ -459,6 +482,11 @@ document.addEventListener('click',async e=>{
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
     <div class="btns" style="margin-top:12px"><button class="b p" type="submit">יצירה ופתיחת כרטיס</button></div></form>`);setTimeout(()=>$('nlP')?.focus(),50);return}
+  if(t.dataset.lead){if(me.role==='admin'){const {data:l}=await sb.from('leads').select('phone').eq('id',t.dataset.lead).single();if(l){sTab='mine';await openCard(l.phone)}return}leadModal(t.dataset.lead);return}
+  if(t.id==='assignBtn'){const to=$('c_assign').value;if(!to){toast('בחרו מוכרן');return}t.disabled=true;
+    const {error}=await sb.from('leads').update({stage:'seller',seller_id:to,status:'חדש',assigned_at:new Date().toISOString()}).eq('id',cur.id);
+    if(error){t.disabled=false;fail(error);return}sb.from('lead_events').insert({lead_id:cur.id,user_id:me.id,action:'assign',data:{notes:'הועבר ל'+pname(to)}}).then(()=>{});
+    toast('הליד הועבר ל'+pname(to));cur=null;go('dist');return}
   if(t.id==='ringAns'){const d=$('ringBox');const id=d.dataset.id,num=d.dataset.num;ringStop();answer(id);startCallUi(id,num);return}
   if(t.id==='ringRej'){const d=$('ringBox');const id=d.dataset.id;ringStop();try{phone.ua.audio.terminateCall(id)}catch(e){}return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
