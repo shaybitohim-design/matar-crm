@@ -170,7 +170,12 @@ function survey(){
   const right=`<aside class="t2-right">${cur||dialOn?bar:''}${tabs}${rbody}</aside>`;
   // ----- middle -----
   let mid;
-  if(!cur){mid=dialOn?`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>ממתינים לשיחה…</h2><p class="mute">כשלקוח עונה, הכרטיס שלו ייפתח כאן.</p></div>`
+  if(!cur){mid=dialOn?`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>ממתינים לשיחה…</h2>
+    <p>קמפיין: <b>${esc(listName(+dialList)||'—')}</b></p>
+    <div class="phst ${phone.state}" style="margin:6px 0"><span></span>${phoneLbl()}</div>
+    ${feedInfo?`<p class="${feedInfo.sent?'mute':'alert'}">${esc(feedInfo.msg)}</p>`:''}
+    <p class="mute">כשלקוח עונה, הכרטיס שלו ייפתח כאן.</p>
+    <button class="t2-stbtn" id="dialOff" style="background:#fc4929;padding:0 24px">⏸ הפסקת החייגן</button></div>`
     :`<div class="t2-start"><div class="t2-sth">הפעלת חייגן אוטומטי</div><div class="t2-stb">
       <div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:''}</div>
       <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
@@ -332,10 +337,11 @@ async function phoneConnect(u,p){
   }catch(e){phone.state='error';render();phoneDialog(e.message||'שגיאה')}
 }
 // like ToChat: starting the dialer (or switching campaign) puts the next numbers of that campaign into Voicenter's dialer
-async function feedDialer(listId){if(!listId)return;
+let feedInfo=null;
+async function feedDialer(listId){if(!listId)return;feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render();
   const {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:50}});
-  if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}toast('לא הצלחתי להכניס מספרים לחייגן: '+m);return}
-  toast(r.sent?`החייגן מתחיל לחייג – נכנסו ${r.sent} מספרים`:'החייגן פעיל. אין מספרים חדשים בקמפיין הזה (מספרים שכבר נשלחו ממשיכים בניסיונות החוזרים)')}
+  if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
+  feedInfo=r.sent?{sent:r.sent,msg:`נכנסו לחייגן ${r.sent} מספרים – החייגן מחייג`}:{sent:0,msg:'אין מספרים חדשים בקמפיין הזה – כל המספרים כבר נשלחו לחייגן. מספרים שלא ענו מקבלים ניסיון חוזר לפי הגדרות ויסנטר. אפשר לבחור קמפיין אחר.'};render()}
 function startCallUi(id,num){phone.callId=id;phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
   if(view!=='survey'){render();return}
@@ -534,7 +540,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
   if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
-  if(t.id==='dialOff'){availStop();dialOn=false;render();return}
+  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
