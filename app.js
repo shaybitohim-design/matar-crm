@@ -216,6 +216,8 @@ function phoneDialog(msg){
   ${msg?`<div class="alert" style="margin-top:10px">${esc(msg)}</div>`:''}
   <div class="btns"><button class="b p" type="submit">חיבור</button><button class="b" type="button" data-close>ביטול</button></div></form>`);
 }
+let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
+window.addEventListener('pagehide',()=>{try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
 async function phoneConnect(u,p){
   phone.state='connecting';render();
   try{
@@ -223,10 +225,10 @@ async function phoneConnect(u,p){
     const Cls=window.OpensipsJS.default||window.OpensipsJS;
     if(phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(e){}}
     const ua=new Cls({configuration:{session_timers:false,uri:`sip:${u}@${SIP_DOMAIN}`,password:p},socketInterfaces:[`wss://${SIP_DOMAIN}`],sipDomain:SIP_DOMAIN,sipOptions:{session_timers:false,extraHeaders:[],pcConfig:{}},modules:['audio']});
-    phone.ua=ua;
+    phone.ua=ua;try{phoneBC&&phoneBC.postMessage('takeover')}catch(e){}
     const mine=()=>phone.ua===ua; // ignore events from an older connection
-    ua.on('ready',v=>{if(!mine())return;if(v&&phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render();toast('הטלפון מחובר')}});
-    ua.on('registered',()=>{if(!mine())return;if(phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(!dialOn)}catch(e){}render()}});
+    ua.on('ready',v=>{if(!mine())return;if(v&&phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(false)}catch(e){}render();toast('הטלפון מחובר')}});
+    ua.on('registered',()=>{if(!mine())return;try{ua.audio.setDND(false)}catch(e){}if(phone.state!=='ready'){phone.state='ready';render()}});
     ua.on('connection',v=>{if(!mine())return;if(!v){phone.state='connecting';render()}});
     ua.on('changeActiveCalls',c=>{if(mine())onCalls(c)});
     ua.on('registrationFailed',e=>{if(!mine())return;const cause=(e&&e.cause)||'';const code=e&&e.response&&e.response.status_code;console.warn('SIP registrationFailed',cause,code);
@@ -350,7 +352,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
   if(t.dataset.st&&t.closest('.tc-tabs')){sTab=t.dataset.st;render();return}
   if(t.id==='dialOn'){dialOn=true;if(phone.state==='ready'){try{phone.ua.audio.setDND(false)}catch(e){}}render();return}
-  if(t.id==='dialOff'){dialOn=false;if(phone.ua){try{phone.ua.audio.setDND(true)}catch(e){}}render();return}
+  if(t.id==='dialOff'){dialOn=false;render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
   if(t.id==='muteBtn'){try{phone.muted?phone.ua.audio.unmute():phone.ua.audio.mute();phone.muted=!phone.muted;render()}catch(e){fail(e)}return}
