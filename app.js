@@ -142,7 +142,7 @@ function survey(){
   }
   const kpi=(ic,big,small,lbl)=>`<div class="tc-kpi"><span class="tc-ic">${ic}</span><div><div class="tc-big">${big}${small!=null?`<small> / ${small}</small>`:''}</div><div class="mute">${lbl}</div></div></div>`;
   const left=`<aside class="tc-perf"><h3>הביצועים שלי</h3>
-   ${kpi('⟲',cbDone,cbDone+cbs.length,'שיחות מעקב להיום')}
+   ${kpi('⟲',cbs.length,null,'שיחות מעקב להיום')}
    ${kpi('₪',closed,null,'עסקאות סגורות')}
    ${kpi('👤',newCalls,null,'שיחות עם לקוחות חדשים')}
    ${kpi('☎',mine.length,null,'סה"כ שיחות שנוהלו היום')}
