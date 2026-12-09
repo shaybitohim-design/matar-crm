@@ -238,6 +238,11 @@ async function phoneConnect(u,p){
     setTimeout(()=>{if(phone.ua===ua&&phone.state==='connecting'){phone.state='error';render();phoneDialog('לא הצלחתי להתחבר לשרת של ויסנטר. בדקו את הסיסמה או את האינטרנט.')}},15000);
   }catch(e){phone.state='error';render();phoneDialog(e.message||'שגיאה')}
 }
+// like ToChat: starting the dialer (or switching campaign) puts the next numbers of that campaign into Voicenter's dialer
+async function feedDialer(listId){if(!listId)return;
+  const {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:50}});
+  if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}toast('לא הצלחתי להכניס מספרים לחייגן: '+m);return}
+  toast(r.sent?`החייגן מתחיל לחייג – נכנסו ${r.sent} מספרים`:'החייגן פעיל. אין מספרים חדשים בקמפיין הזה (מספרים שכבר נשלחו ממשיכים בניסיונות החוזרים)')}
 function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
@@ -351,7 +356,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
   if(t.dataset.st&&t.closest('.tc-tabs')){sTab=t.dataset.st;render();return}
-  if(t.id==='dialOn'){dialOn=true;if(phone.state==='ready'){try{phone.ua.audio.setDND(false)}catch(e){}}render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
   if(t.id==='dialOff'){dialOn=false;render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
@@ -383,7 +388,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.re){const {error}=await sb.from('leads').update({seller_id:t.value,assigned_at:new Date().toISOString()}).eq('id',t.dataset.re);error?fail(error):toast('הועבר ל'+pname(t.value));return}
-  if(t.id==='dialList'){dialList=t.value;render();return}
+  if(t.id==='dialList'){dialList=t.value;render();if(dialOn)feedDialer(dialList);return}
   if(t.dataset.f){let v=t.value.trim();if(t.dataset.f==='price')v=v===''?null:parseFloat(v.replace(/[^\d.]/g,''))||null;if(t.dataset.f==='seller_cb'&&!v)v=null;
     const {error}=await sb.from('leads').update({[t.dataset.f]:v}).eq('id',t.dataset.id);error?fail(error,'השמירה נכשלה'):toast('נשמר');return}
   if(t.dataset.u){let v=t.value;if(t.dataset.u==='active')v=v==='true';const {error}=await sb.from('profiles').update({[t.dataset.u]:v}).eq('id',t.dataset.id);if(error){fail(error);return}const p=people.find(x=>x.id===t.dataset.id);if(p)p[t.dataset.u]=v;toast('נשמר');return}
