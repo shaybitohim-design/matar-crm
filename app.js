@@ -260,6 +260,10 @@ function ringStart(name,num,id){ringStop();const d=document.createElement('div')
 function ringStop(){clearInterval(ringTimer);ringTimer=null;const d=$('ringBox');if(d)d.remove();phone.ringId=null}
 async function isDialerLead(num){const p=normPhone(num);if(!p||!dialList)return false;
   try{const q=sb.from('leads').select('id').eq('phone',p).eq('list_id',+dialList).eq('sent_to_dialer',true).limit(1);const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:null}),1500))]);return !!(r.data&&r.data.length)}catch(e){return false}}
+// keeps the SIP headers of each incoming call on the lead, so dialer calls can be told apart from customers calling back
+async function logInvite(c,num){try{const rq=c._request||{};const h={};for(const [k,v] of Object.entries(rq.headers||{})){if(/auth/i.test(k))continue;h[k]=(v||[]).map(x=>String(x.raw||x.parsed||x)).join(' | ').slice(0,300)}
+  const p=normPhone(num);if(!p)return;const {data:l}=await sb.from('leads').select('id').eq('phone',p).maybeSingle();if(!l)return;
+  await sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:'sip_invite',data:{dialOn,dialList,from:String(rq.from||''),headers:h}})}catch(e){console.warn('logInvite',e)}}
 function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
@@ -268,9 +272,9 @@ function onCalls(calls){
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
-    phone.ringId=id;try{const rq=c._request;console.info('SIP incoming',{from:rq&&rq.from&&rq.from.toString(),hdr:rq&&rq.headers&&Object.keys(rq.headers)})}catch(e){}
+    phone.ringId=id;logInvite(c,num);
     // a customer the dialer called while the surveyor is in dialer mode goes straight in (like ToChat); any other incoming call rings with answer / decline
-    (async()=>{const auto=dialOn&&await isDialerLead(num);if(phone.ringId!==id)return;
+    (async()=>{const auto=false;if(phone.ringId!==id)return; // every incoming call rings until we can tell dialer calls apart for sure
       if(auto){phone.ringId=null;answer(id);startCallUi(id,num);return}
       let name='';try{const p=normPhone(num);if(p){const {data}=await sb.from('leads').select('name').eq('phone',p).maybeSingle();name=data?.name||''}}catch(e){}
       if(phone.ringId===id)ringStart(name,num,id)})();
