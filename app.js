@@ -55,7 +55,7 @@ async function afterLogin(){
   const hv=(location.hash||'').slice(1);view=tabs.some(t=>t[0]===hv)?hv:tabs[0][0];
   $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="chpw">החלפת סיסמה</button><button id="logout">יציאה</button>`;
   if(me.role!=='seller'){listen();const sv=sipSaved();if(me.role==='surveyor'&&sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
-  if(!afterLogin.timer){const tick=async()=>{const had=data_spam&&data_spam.tot>=30&&data_spam.rate<10;await spamCheck();const low=data_spam&&data_spam.tot>=30&&data_spam.rate<10;if(low!==had&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render();
+  if(!afterLogin.timer){const tick=async()=>{if(me.role!=='seller'){await loadTalk();if(view==='survey'&&!cur&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}const had=data_spam&&data_spam.tot>=30&&data_spam.rate<35;await spamCheck();const low=data_spam&&data_spam.tot>=30&&data_spam.rate<35;if(low!==had&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render();
       if(cur&&cur.phone){const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',cur.phone).order('at').limit(100);if(cl&&cl.length!==(cur._calls||[]).length){cur._calls=cl;if(!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}}};
     tick();afterLogin.timer=setInterval(tick,60000)}
   const ph=new URLSearchParams(location.search).get('phone');
@@ -114,6 +114,14 @@ let sTab='mine', sQuery='', sResults=null, dialOn=false, dialList='';
 const dayLbl=d=>{if(!d)return '';if(d===today())return 'היום';const t=dLocal(new Date(Date.now()+864e5));if(d===t)return 'מחר';const [y,m,dd]=d.split('-');return dd+'.'+m+'.'+y.slice(2)};
 // ---------- surveyor screen (ToChat layout) ----------
 let lTab='act', pick=null;
+const availKey=()=>'matar.avail.'+today();
+function availSec(){let a=+localStorage.getItem(availKey())||0;if(dialOn&&availSec.from)a+=Math.floor((Date.now()-availSec.from)/1000);return a}
+function availStop(){if(availSec.from){try{localStorage.setItem(availKey(),String((+localStorage.getItem(availKey())||0)+Math.floor((Date.now()-availSec.from)/1000)))}catch(e){}availSec.from=0}}
+let talkToday=null;
+async function loadTalk(){try{const ext=(SIP_EXT.find(x=>x[0]===(sipSaved()||{}).u)||[])[1]||'';const nm=ext.split(' (')[0];
+  const {data}=await sb.from('calls').select('duration,status,extension,rep').gte('at',startOfDay()).limit(5000);
+  talkToday=(data||[]).filter(c=>/ANSWER/i.test(c.status||'')&&(!nm||String(c.extension||'').includes(nm)||String(c.rep||'')===me.full_name)).reduce((t,c)=>t+(c.duration||0),0)}catch(e){talkToday=null}}
+const hms=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/3600)+':'+pad(Math.floor(s%3600/60))};
 const EV={note:'הערה',cb:'נקבעה שיחת מעקב',hot:'עסקה נסגרה – עבר לחלוקה',no:'סומן לא רלוונטי',na:'לא ענה',sip_invite:'שיחה נכנסת',assign:'הועבר למוכרן',created:'לקוח/ה נוצר/ה'};
 function survey(){
   const {mine=[],cbs=[],cbsAll=[],lists=[],closed=0}=data;
@@ -167,7 +175,8 @@ function survey(){
       <div class="t2-evs">${evs}</div><form id="noteForm" class="t2-note"><input id="noteTxt" placeholder="הוספת הערה..." aria-label="הוספת הערה"><button class="t2-send" type="submit" aria-label="שליחה">➤</button></form></div>`}
   // ----- left panel -----
   const kpi=(ic,big,lbl)=>`<div class="t2-kpi"><span class="t2-kic">${ic}</span><div><div class="t2-kbig">${big}</div><div class="mute">${lbl}</div></div></div>`;
-  const perf=`${kpi('⟲',cbs.length,'שיחות מעקב להיום')}${kpi('₪',closed,'עסקאות סגורות')}${kpi('👤',newCalls,'שיחות עם לקוחות חדשים')}${kpi('☎',mine.length,'סה"כ שיחות שנוהלו היום')}`;
+  const perf=`${kpi('⟲',cbs.length,'שיחות מעקב להיום')}${kpi('₪',closed,'עסקאות סגורות')}${kpi('👤',newCalls,'שיחות עם לקוחות חדשים')}${kpi('☎',mine.length,'סה"כ שיחות שנוהלו היום')}${(()=>{const av=availSec(),tk=talkToday;const pct=av>60&&tk!=null?Math.min(100,Math.round(tk/av*100)):null;
+     return kpi('◷',tk==null?'—':hms(tk),'זמן בשיחה היום')+kpi('⏱',hms(av),'זמן זמינה בחייגן היום')+`<div class="t2-kpi" style="${pct!=null&&pct<75?'border-color:#fc4929':''}"><span class="t2-kic">%</span><div><div class="t2-kbig" style="color:${pct==null?'inherit':pct>=75?'#0cc13f':'#fc4929'}">${pct==null?'—':pct+'%'}</div><div class="mute">ניצולת: זמן בשיחה מתוך זמן זמינה (יעד 75%–80%)</div></div></div>`})()}`;
   const tab=cur?lTab:'perf';
   const acts=cur?`<div class="t2-bt">סטטוס ליד</div>
     <button class="t2-fubtn${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
@@ -201,8 +210,10 @@ async function spamCheck(){try{const since=new Date(Date.now()-3*3600e3).toISOSt
   const {data}=await sb.from('calls').select('status,type').gte('at',since).limit(5000);const out=(data||[]).filter(c=>!/incoming/i.test(c.type||''));
   const tot=out.length,ans=out.filter(c=>/ANSWER/i.test(c.status||'')).length;data_spam={tot,ans,rate:tot?Math.round(ans/tot*100):null};}catch(e){data_spam=null}}
 let data_spam=null;
-function spamBanner(onlyLow){const s=data_spam;if(!s||!s.tot)return '';const low=s.tot>=30&&s.rate<10;if(onlyLow&&!low)return '';
-  return `<div class="${low?'alert':'info'}" style="margin-bottom:12px">${low?'⚠️ <b>ייתכן שהמספר 072-2514246 סומן כספאם:</b> ':'<b>אחוז מענה ב־3 השעות האחרונות:</b> '}${s.ans} נענו מתוך ${s.tot} שיחות יוצאות (${s.rate}%)${low?'. כדאי לבדוק את המספר באפליקציות זיהוי ולשקול להחליף מספר יוצא.':''}</div>`}
+function spamBanner(onlyLow){const s=data_spam;if(!s||!s.tot)return '';const spam=s.tot>=30&&s.rate<10,weak=s.tot>=30&&s.rate<35;const low=weak;if(onlyLow&&!low)return '';
+  const head=spam?'⚠️ <b>ייתכן שהמספר 072-2514246 סומן כספאם:</b> ':weak?'⚠️ <b>אחוז מענה נמוך (היעד 35% ומעלה) – הנציגות מחכות יותר מדי:</b> ':'<b>אחוז מענה ב־3 השעות האחרונות:</b> ';
+  const tail=spam?'. כדאי לבדוק את המספר באפליקציות זיהוי ולשקול להחליף מספר יוצא.':weak?'. כדאי לבדוק את המספר יוצא ואת איכות הרשימה.':'';
+  return `<div class="${low?'alert':'info'}" style="margin-bottom:12px">${head}${s.ans} נענו מתוך ${s.tot} שיחות יוצאות (${s.rate}%)${tail}</div>`}
 function lists(){
   const {lists=[],stats={}}=data;const adm=me.role==='admin';
   const pct=(n,t)=>t?Math.round(n/t*100)+'%':'0%';
@@ -255,7 +266,7 @@ function phoneDialog(msg){
   <div class="btns"><button class="b p" type="submit">חיבור</button><button class="b" type="button" data-close>ביטול</button></div></form>`);
 }
 let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
-window.addEventListener('pagehide',()=>{try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
+window.addEventListener('pagehide',()=>{availStop();try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
 async function phoneConnect(u,p){
   phone.state='connecting';render();
   try{
@@ -436,8 +447,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
-  if(t.id==='dialOff'){dialOn=false;render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
+  if(t.id==='dialOff'){availStop();dialOn=false;render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
