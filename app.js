@@ -170,7 +170,7 @@ function survey(){
       ${c.record_url&&ans?`<a class="t2-rec" href="${esc(c.record_url)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a>`:''}
       ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"${c===lastCall?' open':''}><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
     const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:'';
-      return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(EV[e.action]||e.action)}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
+      return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
     mid=`${callBar()}<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>
      <div class="t2-box"><div class="t2-bt">סטטוס שיחה</div><div class="t2-bv">${st}</div></div>
      <div class="t2-box"><div class="t2-bt">קמפיין</div><div class="t2-bv">📣 ${esc(listName(l.list_id)||'ללא קמפיין')}</div></div></div>
@@ -189,7 +189,7 @@ function survey(){
     <button class="t2-fubtn on" id="assignBtn">העבר</button>
     <div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
     <button class="t2-fubtn${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
-    <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">✓ מעוניין – העבר לאיציק</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
+    <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">${pick==='hot'?'✓ מעוניין – העבר '+(cur._to?'ל'+esc(pname(cur._to)):'לאיציק'):'✓ מעוניין – העברה'}</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
     <button class="t2-link" data-pick="na" style="${pick==='na'?'font-weight:800':''}">${pick==='na'?'● ':''}לא ענה / ניתק</button>
     <div class="t2-two"><label class="t2-in">שעה<input id="c_cbt" type="time" value="${esc(cur.cb_time||'')}"></label><label class="t2-in">תאריך<input id="c_cbd" type="date" value="${esc(cur.cb_date||'')}"></label></div>
     ${pick==='hot'?`<label class="t2-in">העברה להמשך טיפול אל<select id="c_to">${opt([['','איציק – לחלוקה'],...sellers().filter(p=>p.id!==me.id||me.role!=='surveyor').map(p=>[p.id,p.full_name+' (ישירות)'])],cur._to||'')}</select></label>`:`<label class="t2-in">נציג/ה מטפל/ת<select id="c_rep">${opt([[me.id,'אני - '+me.full_name]],me.id)}</select></label>`}
@@ -328,7 +328,7 @@ async function leadModal(id){
   const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',l.phone).order('at').limit(100);
   const {data:li}=l.list_id?await sb.from('lists').select('name').eq('id',l.list_id).maybeSingle():{data:null};
   const spk=x=>({Speaker0:'נציג/ה',Speaker1:'לקוח/ה'}[x]||x||'');
-  const items=[...(ev||[]).filter(e=>e.action!=='sip_invite').map(e=>({at:e.at,html:`<b>${esc(EV[e.action]||e.action)}</b> · <span class="mute">${esc(pname(e.user_id))}</span>${(e.data?.text||e.data?.notes)?`<div class="t2-bub">${esc(e.data.text||e.data.notes)}</div>`:''}`})),
+  const items=[...(ev||[]).filter(e=>e.action!=='sip_invite').map(e=>({at:e.at,html:`<b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id))}</span>${(e.data?.text||e.data?.notes)?`<div class="t2-bub">${esc(e.data.text||e.data.notes)}</div>`:''}`})),
     ...(cl||[]).map(c=>{const ans=/ANSWER/i.test(c.status||'');const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(spk(String(t.speaker??'')))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
       return {at:c.at,html:`<b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${Math.floor((c.duration||0)/60)}:${pad((c.duration||0)%60)} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}
       ${c.record_url&&ans?`<div><a class="t2-rec" href="${esc(c.record_url)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a></div>`:''}${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr" open><summary>תמלול השיחה</summary>${tr}</details>`:''}`}})].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
@@ -390,7 +390,7 @@ async function outcome(o){
   if(cur.id)res=await sb.from('leads').update(row).eq('id',cur.id).select('id').single();
   else res=await sb.from('leads').insert({...row,phone:cur.phone,extra:cur.extra||''}).select('id').single();
   if(res.error){btns.forEach(b=>b.disabled=false);fail(res.error,'השמירה נכשלה – נסו שוב');return}
-  sb.from('lead_events').insert({lead_id:res.data.id,user_id:me.id,action:o,data:{notes:f.notes||undefined,cb_date:o==='cb'?f.cb_date:undefined,cb_time:o==='cb'?f.cb_time:undefined}}).then(()=>{});
+  sb.from('lead_events').insert({lead_id:res.data.id,user_id:me.id,action:o,data:{to:to||undefined,notes:f.notes||undefined,cb_date:o==='cb'?f.cb_date:undefined,cb_time:o==='cb'?f.cb_time:undefined}}).then(()=>{});
   toast({hot:to?'הליד הועבר ל'+pname(to):'הליד הועבר לאיציק לחלוקה',cb:'נקבעה שיחה חוזרת',no:'סומן לא רלוונטי',na:'נשמר'}[o]);
   cur=null;phone.ended=false;clearPhoneParam();await refresh();
 }
@@ -518,7 +518,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.re){const {error}=await sb.from('leads').update({seller_id:t.value,assigned_at:new Date().toISOString()}).eq('id',t.dataset.re);error?fail(error):toast('הועבר ל'+pname(t.value));return}
-  if(t.id==='c_to'){if(cur)cur._to=t.value;return}
+  if(t.id==='c_to'){if(cur)cur._to=t.value;render();return}
   if(t.id==='dialList'){dialList=t.value;render();if(dialOn)feedDialer(dialList);return}
   if(t.dataset.f){let v=t.value.trim();if(t.dataset.f==='price')v=v===''?null:parseFloat(v.replace(/[^\d.]/g,''))||null;if(t.dataset.f==='seller_cb'&&!v)v=null;
     const {error}=await sb.from('leads').update({[t.dataset.f]:v}).eq('id',t.dataset.id);error?fail(error,'השמירה נכשלה'):toast('נשמר');return}
