@@ -25,7 +25,7 @@ const fail=(e,msg)=>{console.error(e);toast(msg||'שגיאה: '+(e?.message||'')
 let me=null, people=[], view=null, cur=null, data={}, chan=null;
 const pname=id=>(people.find(p=>p.id===id)||{}).full_name||'';
 const sellers=()=>people.filter(p=>p.active&&(p.role==='seller'||p.also_seller));
-const tabsFor=r=>r==='surveyor'?[['survey','סוקרת'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['seller','הלידים שלי']]:[['dist','חלוקה'],['seller','הלידים שלי'],['survey','מסך סוקרת'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']];
+const tabsFor=r=>r==='surveyor'?[['survey','חייגן'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['survey','חייגן'],['seller','הלידים שלי']]:[['survey','חייגן'],['dist','חלוקה'],['seller','הלידים שלי'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']];
 
 // ---------- auth ----------
 function loginView(msg){
@@ -67,7 +67,7 @@ function listen(){
 }
 
 // ---------- data per view ----------
-const COLS='id,phone,name,extra,list_id,stage,surveyor_id,seller_id,status,insurance,id_num,birth,id_issue,email,notes,cb_date,cb_time,seller_cb,price,seller_notes,calls,handled_at,assigned_at';
+const COLS='id,phone,name,extra,list_id,stage,surveyor_id,seller_id,status,insurance,id_num,birth,id_issue,email,notes,cb_date,cb_time,seller_cb,price,seller_notes,seller_cbt,calls,handled_at,assigned_at';
 async function load(v){
   if(v==='survey'){
     const [a,b,c,d,e]=await Promise.all([
@@ -76,8 +76,16 @@ async function load(v){
       sb.from('lists').select('id,name,total,active').eq('active',true).order('created_at',{ascending:false}),
       sb.from('leads').select('id',{count:'exact',head:true}).eq('surveyor_id',me.id).eq('status','נסגר'),
       sb.from('lead_events').select('lead_id',{count:'exact',head:true}).eq('user_id',me.id).gte('at',startOfDay())]);
-    const cbsAll=b.data||[];
-    return {mine:a.data||[],cbsAll,cbs:cbsAll.filter(l=>(l.cb_date||'')<=today()),lists:c.data||[],closed:d.count||0,actions:e.count||0};
+    const isSel=me.role==='seller'||me.also_seller;
+    const [s,h]=await Promise.all([
+      isSel?sb.from('leads').select(COLS).eq('stage','seller').eq('seller_id',me.id).limit(500):{data:[]},
+      me.role==='admin'?sb.from('leads').select(COLS).eq('stage','hot').order('handled_at').limit(300):{data:[]}]);
+    const selOpen=(s.data||[]).filter(l=>!['נסגר','לא רלוונטי'].includes(l.status));
+    // one follow-up list like ToChat: surveyor call-backs + my leads as seller, ordered by date and time
+    const fu=[...(b.data||[]).map(l=>({...l,_k:'cb',_d:l.cb_date||'',_t:l.cb_time||''})),...selOpen.map(l=>({...l,_k:'sel',_d:l.seller_cb||'',_t:l.seller_cbt||''}))]
+      .sort((x,y)=>((x._d||'9999')+(x._t||'99')).localeCompare((y._d||'9999')+(y._t||'99')));
+    const cbsAll=fu;
+    return {mine:a.data||[],cbsAll,hot:h.data||[],cbs:cbsAll.filter(l=>l._d&&l._d<=today()),lists:c.data||[],closed:d.count||0,actions:e.count||0};
   }
   if(v==='dist'){
     const [a,b]=await Promise.all([
@@ -110,7 +118,7 @@ const ICO={survey:'<path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11
 function renderTabs(){const t=tabsFor(me.role);$('tabs').innerHTML=t.length>1?t.map(([v,l])=>`<button role="tab" data-v="${v}" data-label="${esc(l)}" aria-label="${esc(l)}" aria-selected="${v===view}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICO[v]||''}</svg></button>`).join(''):''}
 
 // ---------- views ----------
-let sTab='mine', sQuery='', sResults=null, dialOn=false, dialList='';
+let sTab='cb', sQuery='', sResults=null, dialOn=false, dialList='';
 const dayLbl=d=>{if(!d)return '';if(d===today())return 'היום';const t=dLocal(new Date(Date.now()+864e5));if(d===t)return 'מחר';const [y,m,dd]=d.split('-');return dd+'.'+m+'.'+y.slice(2)};
 // ---------- surveyor screen (ToChat layout) ----------
 let lTab='act', pick=null;
@@ -122,9 +130,9 @@ async function loadTalk(){try{const ext=(SIP_EXT.find(x=>x[0]===(sipSaved()||{})
   const {data}=await sb.from('calls').select('duration,status,extension,rep').gte('at',startOfDay()).limit(5000);
   talkToday=(data||[]).filter(c=>/ANSWER/i.test(c.status||'')&&(!nm||String(c.extension||'').includes(nm)||String(c.rep||'')===me.full_name)).reduce((t,c)=>t+(c.duration||0),0)}catch(e){talkToday=null}}
 const hms=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/3600)+':'+pad(Math.floor(s%3600/60))};
-const EV={note:'הערה',cb:'נקבעה שיחת מעקב',hot:'מעוניין – הועבר לאיציק לחלוקה',no:'סומן לא רלוונטי',na:'לא ענה',sip_invite:'שיחה נכנסת',assign:'הועבר למוכרן',created:'לקוח/ה נוצר/ה'};
+const EV={note:'הערה',cb:'נקבעה שיחת מעקב',hot:'מעוניין – הועבר לאיציק לחלוקה',no:'סומן לא רלוונטי',na:'לא ענה',sip_invite:'שיחה נכנסת',assign:'הועבר למוכרן',created:'לקוח/ה נוצר/ה',seller_update:'עדכון מוכרן'};
 function survey(){
-  const {mine=[],cbs=[],cbsAll=[],lists=[],closed=0}=data;
+  const {mine=[],cbs=[],cbsAll=[],hot=[],lists=[],closed=0}=data;
   const newCalls=mine.filter(l=>(l.calls||0)<=1).length;
   const listName=id=>(lists.find(x=>x.id===id)||{}).name||'';
   const now=pad(new Date().getHours())+':'+pad(new Date().getMinutes());
@@ -135,13 +143,16 @@ function survey(){
   const setup=`<div class="t2-setup"><div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:''}</div>
     <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select></div>`;
   const tabs=`<div class="t2-tabs"><button data-st="mine" aria-selected="${sTab==='mine'}">${cur?'<i class="t2-ok">✓</i> ':''}בטיפולי</button><button data-st="cb" aria-selected="${sTab==='cb'}">שיחות מעקב</button><button data-st="search" aria-selected="${sTab==='search'}">חיפוש</button></div>`;
-  const item=l=>{const late=l.stage==='cb'&&((l.cb_date||'')<today()||(l.cb_date===today()&&(l.cb_time||'')<now));
+  const item=l=>{if(l._k==='sel'||l._k==='hot'){const late=l._d&&(l._d<today()||(l._d===today()&&(l._t||'')<now));
+      return `<button class="t2-item${cur&&cur.phone===l.phone?' on':''}" data-open="${esc(l.phone)}"><span class="t2-iname">${esc(l.name||showPhone(l.phone))}</span>
+      <span class="t2-isub">${l._k==='hot'?`<b class="t2-late">לחלוקה</b> <span>מ${esc(pname(l.surveyor_id))}</span>`:l._d?`<b class="t2-fu">Follow Up</b> <span class="${late?'t2-late':''}">${esc((l._t?l._t+' | ':'')+dayLbl(l._d))}</span>`:`<b class="t2-fu">${esc(l.status||'חדש')}</b> <span>ליד חדש · מ${esc(pname(l.surveyor_id))}</span>`}</span></button>`}
+    const late=l.stage==='cb'&&((l.cb_date||'')<today()||(l.cb_date===today()&&(l.cb_time||'')<now));
     return `<button class="t2-item${cur&&cur.phone===l.phone?' on':''}" data-open="${esc(l.phone)}"><span class="t2-iname">${esc(l.name||showPhone(l.phone))}</span>
     <span class="t2-isub">${l.stage==='cb'?`<b class="t2-fu">Follow Up</b> <span class="${late?'t2-late':''}">${esc((l.cb_time?l.cb_time+' | ':'')+dayLbl(l.cb_date))}</span>`:`${esc(pname(l.surveyor_id)||'')} <span>${esc(fmtTime(l.handled_at)||'')}</span>`}</span></button>`};
   let rbody;
-  const lock=!!(cur&&me.role==='surveyor'&&['hot','seller'].includes(cur.stage));
+  const lock=!!(cur&&me.role==='surveyor'&&['hot','seller'].includes(cur.stage)&&cur.seller_id!==me.id);
   if(sTab==='mine'&&cur){const l=cur,v=k=>esc(l[k]??'');const wa=l.phone?'https://wa.me/972'+l.phone.slice(1):'';
-    rbody=`<div class="t2-cust"><div class="t2-chead"><div><b><i class="t2-ok">✓</i> ${esc(l.name||'לקוח/ה חדש/ה')}</b><div class="t2-cphone" dir="ltr">📞 ${esc(showPhone(l.phone))} <button class="t2-copy" data-copy="${esc(l.phone)}" aria-label="העתקת המספר">⧉</button></div></div>${wa?`<a class="t2-wa" href="${wa}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a>`:''}</div>
+    rbody=`<button class="t2-link t2-back" data-st="cb">« חזרה לשיחות מעקב</button><div class="t2-cust"><div class="t2-chead"><div><b><i class="t2-ok">✓</i> ${esc(l.name||'לקוח/ה חדש/ה')}</b><div class="t2-cphone" dir="ltr">📞 ${esc(showPhone(l.phone))} <button class="t2-copy" data-copy="${esc(l.phone)}" aria-label="העתקת המספר">⧉</button></div></div>${wa?`<a class="t2-wa" href="${wa}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a>`:''}</div>
     <div class="t2-fields"${lock?' inert style="opacity:.6"':''}>
      <label>שם<input id="c_name" value="${v('name')}"></label>
      <label>מה יש לו היום<input id="c_ins" value="${v('insurance')}" placeholder="למשל: בריאות בהראל, 180 ₪"></label>
@@ -154,13 +165,16 @@ function survey(){
      <div class="t2-list">${sResults?(sResults.map(item).join('')||'<div class="t2-empty">אין תוצאות</div>'):(()=>{let r=[];try{r=JSON.parse(localStorage.getItem('matar.recent.'+me.id)||'[]')}catch(e){}
        return r.length?r.map(x=>`<button class="t2-item${cur&&cur.phone===x.p?' on':''}" data-open="${esc(x.p)}"><span class="t2-iname">${esc(x.n||showPhone(x.p))}</span><span class="t2-isub"><span>${esc(me.full_name)}</span><span>${esc(fmtTime(x.t))}</span></span></button>`).join(''):'<div class="t2-empty">כאן יופיעו הלקוחות האחרונים שפתחת</div>'})()}</div>`;
   }else if(sTab==='cb'){
-    rbody=`<div class="t2-count">${cbsAll.length} שיחות מעקב</div><div class="t2-list">${cbsAll.map(item).join('')||'<div class="t2-empty">אין שיחות מעקב</div>'}</div>`;
+    rbody=`${hot.length?`<div class="t2-count">${hot.length} לידים לחלוקה</div><div class="t2-list">${hot.map(l=>item({...l,_k:'hot'})).join('')}</div>`:''}<div class="t2-count">${cbsAll.length} שיחות מעקב</div><div class="t2-list">${cbsAll.map(item).join('')||'<div class="t2-empty">אין שיחות מעקב</div>'}</div>`;
   }else{rbody=`<div class="t2-list">${mine.map(item).join('')||'<div class="t2-empty">אין עדיין לקוחות בטיפול היום</div>'}</div>`}
-  const right=`<aside class="t2-right">${bar}${dialOn?'':setup}${tabs}${rbody}</aside>`;
+  const right=`<aside class="t2-right">${cur||dialOn?bar:''}${tabs}${rbody}</aside>`;
   // ----- middle -----
   let mid;
-  if(!cur){mid=`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>${dialOn?'ממתינים לשיחה…':'החייגן כבוי'}</h2><p class="mute">${dialOn?'כשלקוח עונה, הכרטיס שלו ייפתח כאן.':'מחברים את הטלפון, בוחרים קמפיין ולוחצים על "הפעלת חייגן אוטומטי".'}</p>
-    <form id="lookup" class="t2-lookup"><input id="ph" inputmode="tel" autocomplete="off" placeholder="פתיחת כרטיס לפי טלפון"><button class="t2-btn" type="submit">פתיחה</button></form></div>`}
+  if(!cur){mid=dialOn?`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>ממתינים לשיחה…</h2><p class="mute">כשלקוח עונה, הכרטיס שלו ייפתח כאן.</p></div>`
+    :`<div class="t2-start"><div class="t2-sth">הפעלת חייגן אוטומטי</div><div class="t2-stb">
+      <div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:''}</div>
+      <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
+      <button class="t2-stbtn" id="dialOn" ${dialList&&phone.state==='ready'?'':'data-need="1"'}>הפעלת חייגן אוטומטי</button></div></div>`}
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
     const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const lastCall=(l._calls||[]).filter(c=>Array.isArray(c.transcript)&&c.transcript.length).slice(-1)[0];
@@ -169,7 +183,7 @@ function survey(){
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(c.at))}</span><span class="t2-evdot call${ans?'':' miss'}"></span><div class="t2-evb"><div><b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${m}:${sec} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}</div>
       ${c.record_url&&ans?`<a class="t2-rec" href="${esc(c.record_url)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a>`:''}
       ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"${c===lastCall?' open':''}><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
-    const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:'';
+    const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:e.action==='seller_update'?` · ${esc(d.status||'')}${d.seller_cb?' · Follow Up '+esc(d.seller_cbt||'')+' | '+esc(dayLbl(d.seller_cb)):''}`:'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
     mid=`${callBar()}<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>
      <div class="t2-box"><div class="t2-bt">סטטוס שיחה</div><div class="t2-bv">${st}</div></div>
@@ -181,8 +195,18 @@ function survey(){
   const perf=`${kpi('⟲',cbs.length,'שיחות מעקב להיום')}${kpi('₪',closed,'עסקאות סגורות')}${kpi('👤',newCalls,'שיחות עם לקוחות חדשים')}${kpi('☎',mine.length,'סה"כ שיחות שנוהלו היום')}${(()=>{const av=availSec(),tk=talkToday;const pct=av>60&&tk!=null?Math.min(100,Math.round(tk/av*100)):null;
      return kpi('◷',tk==null?'—':hms(tk),'זמן בשיחה היום')+kpi('⏱',hms(av),'זמן זמינה בחייגן היום')+`<div class="t2-kpi" style="${pct!=null&&pct<75?'border-color:#fc4929':''}"><span class="t2-kic">%</span><div><div class="t2-kbig" style="color:${pct==null?'inherit':pct>=75?'#0cc13f':'#fc4929'}">${pct==null?'—':pct+'%'}</div><div class="mute">ניצולת: זמן בשיחה מתוך זמן זמינה (יעד 75%–80%)</div></div></div>`})()}`;
   const tab=cur?lTab:'perf';
-  const adminHand=cur&&me.role==='admin'&&['hot','seller'].includes(cur.stage);
-  const acts=adminHand?`<div class="t2-bt">${cur.stage==='hot'?'ליד לחלוקה':'הליד אצל '+esc(pname(cur.seller_id))}</div>
+  const sellerOwn=!!(cur&&cur.stage==='seller'&&cur.seller_id===me.id);
+  const adminHand=!sellerOwn&&cur&&me.role==='admin'&&['hot','seller'].includes(cur.stage);
+  const sellerActs=sellerOwn?`<div class="t2-bt">הליד שלי</div>
+    <div class="info">הועבר על ידי <b>${esc(pname(cur.surveyor_id)||'—')}</b>${cur.assigned_at?' · '+esc(fmtTime(cur.assigned_at)):''}</div>
+    ${cur.notes?`<div class="t2-bub"><b>הערות הסוקרת:</b> ${esc(cur.notes)}</div>`:''}
+    <label class="t2-in">סטטוס<select id="c_sst">${opt(STATUS.map(s=>[s,s]),cur.status||'חדש')}</select></label>
+    <div class="t2-bt" style="margin-top:8px">Follow Up – מתי לחזור</div>
+    <div class="t2-two"><label class="t2-in">שעה<input id="c_scbt" type="time" value="${esc(cur.seller_cbt||'')}"></label><label class="t2-in">תאריך<input id="c_scb" type="date" value="${esc(cur.seller_cb||'')}"></label></div>
+    <label class="t2-in">מחיר הצעה (₪ לחודש)<input id="c_price" inputmode="decimal" value="${esc(cur.price??'')}"></label>
+    <label class="t2-in">הערות מוכרן<textarea id="c_snotes" rows="3">${esc(cur.seller_notes||'')}</textarea></label>
+    <div class="t2-foot"><button class="t2-close" id="sellerSave">שמירה ויציאה ⊗</button><button class="t2-x" data-o="close" title="יציאה בלי שמירה" aria-label="יציאה בלי שמירה">✕</button></div>`:'';
+  const acts=sellerOwn?sellerActs:adminHand?`<div class="t2-bt">${cur.stage==='hot'?'ליד לחלוקה':'הליד אצל '+esc(pname(cur.seller_id))}</div>
     <div class="info">הועבר על ידי <b>${esc(pname(cur.surveyor_id)||'—')}</b>${cur.handled_at?' · '+esc(fmtTime(cur.handled_at)):''}</div>
     ${cur.notes?`<div class="t2-bub"><b>הערות הסוקרת:</b> ${esc(cur.notes)}</div>`:''}
     <label class="t2-in">${cur.stage==='hot'?'העברה למוכרן':'העברה למוכרן אחר'}<select id="c_assign"><option value="">בחירה</option>${opt(sellers().map(p=>[p.id,p.full_name]),cur.stage==='seller'?cur.seller_id:'')}</select></label>
@@ -402,8 +426,8 @@ async function openCard(raw){
   if(!data.mine)data=await load('survey');
   skipKeep=true;render();$('c_name')?.focus();
 }
-function readCard(){const m={name:'c_name',insurance:'c_ins',id_num:'c_id',birth:'c_birth',id_issue:'c_issue',email:'c_mail',notes:'c_notes',cb_date:'c_cbd',cb_time:'c_cbt'};const o={};
-  for(const [k,id] of Object.entries(m)){const el=$(id);if(el){let v=el.value.trim();if(['birth','id_issue','cb_date'].includes(k)&&!v)v=null;o[k]=v}else if(cur&&k in cur)o[k]=cur[k]??(['birth','id_issue','cb_date'].includes(k)?null:'')}return o}
+function readCard(){const m={name:'c_name',insurance:'c_ins',id_num:'c_id',birth:'c_birth',id_issue:'c_issue',email:'c_mail',notes:'c_notes',cb_date:'c_cbd',cb_time:'c_cbt',status:'c_sst',seller_cb:'c_scb',seller_cbt:'c_scbt',price:'c_price',seller_notes:'c_snotes'};const o={};
+  for(const [k,id] of Object.entries(m)){const el=$(id);if(el){let v=el.value.trim();if(['birth','id_issue','cb_date','seller_cb','price'].includes(k)&&!v)v=null;o[k]=v}else if(cur&&k in cur)o[k]=cur[k]??(['birth','id_issue','cb_date','seller_cb','price'].includes(k)?null:'')}return o}
 async function outcome(o){
   if(o!=='close'&&cur&&me.role==='surveyor'&&['hot','seller'].includes(cur.stage)){toast('הליד כבר הועבר לחלוקה – אי אפשר לטפל בו');return}
   if(o==='go'){if(!pick){toast('בוחרים סטטוס: Follow Up, עסקה נסגרה, לא רלוונטי או לא ענה');return}o=pick}
@@ -504,7 +528,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='logout'){if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut();me=null;cur=null;loginView();fone();return}
   if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
-  if(t.dataset.st&&t.closest('.t2-tabs')){sTab=t.dataset.st;if(sTab!=='search')sResults=null;render();return}
+  if(t.dataset.st&&(t.closest('.t2-tabs')||t.classList.contains('t2-back'))){sTab=t.dataset.st;if(sTab!=='search')sResults=null;render();return}
   if(t.dataset.lt){lTab=t.dataset.lt;render();return}
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
@@ -526,6 +550,13 @@ document.addEventListener('click',async e=>{
   if(t.dataset.key){const k=t.dataset.key;if(phone.callId){try{phone.ua.audio.sendDTMF?phone.ua.audio.sendDTMF(phone.callId,k):null}catch(e){}return}foneNum+=k;fone();return}
   if(t.id==='foneDel'){foneNum=foneNum.slice(0,-1);fone();return}
   if(t.id==='foneCall'){foneDial();return}
+  if(t.id==='sellerSave'&&cur&&cur.id){const f=readCard();
+    const row={name:f.name,insurance:f.insurance,id_num:f.id_num,birth:f.birth,id_issue:f.id_issue,email:f.email,status:f.status||'חדש',seller_cb:f.seller_cb,seller_cbt:f.seller_cbt||'',price:f.price==null||f.price===''?null:Number(String(f.price).replace(/[^\d.]/g,''))||null,seller_notes:f.seller_notes||''};
+    for(const k of Object.keys(row))if(row[k]===undefined)delete row[k];
+    t.disabled=true;const {error}=await sb.from('leads').update(row).eq('id',cur.id);t.disabled=false;if(error){fail(error,'השמירה נכשלה');return}
+    sb.from('lead_events').insert({lead_id:cur.id,user_id:me.id,action:'seller_update',data:{status:row.status,seller_cb:row.seller_cb||undefined,seller_cbt:row.seller_cbt||undefined,notes:row.seller_notes||undefined}}).then(()=>{});
+    if(phone.callId){toast('נשמר. השיחה עדיין פעילה');return}
+    toast('נשמר');cur=null;sTab='cb';phone.ended=false;data=await load('survey');skipKeep=true;render();return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
   if(t.id==='muteBtn'){try{phone.muted?phone.ua.audio.unmute():phone.ua.audio.mute();phone.muted=!phone.muted;render()}catch(e){fail(e)}return}
   if(t.dataset.o){outcome(t.dataset.o);return}
