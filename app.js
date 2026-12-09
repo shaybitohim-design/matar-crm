@@ -54,7 +54,7 @@ async function afterLogin(){
   const tabs=tabsFor(me.role);
   const hv=(location.hash||'').slice(1);view=tabs.some(t=>t[0]===hv)?hv:tabs[0][0];
   $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="chpw">החלפת סיסמה</button><button id="logout">יציאה</button>`;
-  if(me.role!=='seller'){listen();const sv=sipSaved();if(sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
+  if(me.role!=='seller'){listen();const sv=sipSaved();if(me.role==='surveyor'&&sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
 }
