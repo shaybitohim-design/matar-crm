@@ -221,6 +221,9 @@ window.addEventListener('pagehide',()=>{try{phone.ua&&phone.ua.stop&&phone.ua.st
 async function phoneConnect(u,p){
   phone.state='connecting';render();
   try{
+    // the browser must allow the microphone, otherwise every incoming call is rejected
+    try{const st=await navigator.mediaDevices.getUserMedia({audio:true});st.getTracks().forEach(t=>t.stop())}
+    catch(err){phone.state='error';render();phoneDialog('הדפדפן לא מאשר שימוש במיקרופון, ולכן אי אפשר לענות לשיחות. לוחצים על סמל המנעול ליד כתובת האתר ← מיקרופון ← "אפשר", ומתחברים שוב. ('+(err.name||err.message)+')');return}
     await loadOjs();
     const Cls=window.OpensipsJS.default||window.OpensipsJS;
     if(phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(e){}}
@@ -250,7 +253,7 @@ function onCalls(calls){
     phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();return}
   if(!phone.callId&&ids.length){
     const id=ids[0],c=calls[id];phone.callId=id;phone.ended=false;phone.start=Date.now();
-    if(c.direction==='incoming'&&!c._is_confirmed){try{phone.ua.audio.answerCall(id)}catch(e){console.error(e)}}
+    if(c.direction==='incoming'&&!c._is_confirmed){Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).catch(e=>{console.error(e);toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
     const num=c._remote_identity?._uri?._user||'';
     clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
     if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}
