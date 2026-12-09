@@ -162,11 +162,12 @@ function survey(){
     <form id="lookup" class="t2-lookup"><input id="ph" inputmode="tel" autocomplete="off" placeholder="פתיחת כרטיס לפי טלפון"><button class="t2-btn" type="submit">פתיחה</button></form></div>`}
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
     const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+    const lastCall=(l._calls||[]).filter(c=>Array.isArray(c.transcript)&&c.transcript.length).slice(-1)[0];
     const callEv=c=>{const m=Math.floor((c.duration||0)/60),sec=pad((c.duration||0)%60);const ans=/ANSWER/i.test(c.status||'');
       const spk=x=>({Speaker0:'נציג/ה',Speaker1:'לקוח/ה'}[x]||x||'');const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(spk(String(t.speaker??'')))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(c.at))}</span><span class="t2-evdot call${ans?'':' miss'}"></span><div class="t2-evb"><div><b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${m}:${sec} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}</div>
       ${c.record_url&&ans?`<audio controls preload="none" src="${esc(c.record_url)}" style="width:100%;margin-top:6px;height:36px"></audio>`:''}
-      ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
+      ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"${c===lastCall?' open':''}><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
     const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(EV[e.action]||e.action)}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
     mid=`${callBar()}<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>

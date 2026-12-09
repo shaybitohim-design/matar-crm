@@ -221,6 +221,9 @@ input,select,textarea{border-color:var(--tcx-line);font-family:Heebo,Assistant,s
 .cp-new{border:1px solid var(--tcx-line);background:#fff;color:var(--tcx-ink);font:400 15px Heebo,sans-serif}.cp-new span{color:var(--tcx-b)}
 h2{font-weight:500}
 .t2-evdot.call{background:#0cc13f}.t2-evdot.call.miss{background:#c9d3e3}.t2-tr{margin-top:6px;font-size:13px}.t2-tr summary{cursor:pointer;color:#2196f3}.t2-tr div{padding:2px 0}
+
+/* note box pinned to the bottom of the screen, like ToChat */
+@media(min-width:761px){.t2{height:calc(100vh - 70px);min-height:520px}.t2-mid{min-height:0}.t2-hist{flex:1 1 auto;min-height:0}.t2-evs{flex:1 1 auto;max-height:none;min-height:0}.t2-right,.t2-left{min-height:0}.t2-right .t2-list,.t2-cust{min-height:0}.t2-lbody{overflow-y:auto}}
 </style>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -234,6 +237,6 @@ h2{font-weight:500}
 <div class="modal" id="modal"><div class="card" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20261209m"></script>
+<script src="app.js?v=20261209n"></script>
 </body>
 </html>
