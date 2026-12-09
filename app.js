@@ -258,8 +258,8 @@ function ringStart(name,num,id){ringStop();const d=document.createElement('div')
   document.body.appendChild(d);d.dataset.id=id;d.dataset.num=num;
   try{ringCtx=ringCtx||new (window.AudioContext||window.webkitAudioContext)();const beep=()=>{const o=ringCtx.createOscillator(),g=ringCtx.createGain();o.frequency.value=440;g.gain.value=.08;o.connect(g);g.connect(ringCtx.destination);o.start();setTimeout(()=>o.stop(),400)};beep();ringTimer=setInterval(beep,1500)}catch(e){}}
 function ringStop(){clearInterval(ringTimer);ringTimer=null;const d=$('ringBox');if(d)d.remove();phone.ringId=null}
-async function isDialerLead(num){const p=normPhone(num);if(!p)return false;
-  try{const q=sb.from('leads').select('id').eq('phone',p).eq('sent_to_dialer',true).limit(1);const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:null}),1500))]);return !!(r.data&&r.data.length)}catch(e){return false}}
+async function isDialerLead(num){const p=normPhone(num);if(!p||!dialList)return false;
+  try{const q=sb.from('leads').select('id').eq('phone',p).eq('list_id',+dialList).eq('sent_to_dialer',true).limit(1);const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:null}),1500))]);return !!(r.data&&r.data.length)}catch(e){return false}}
 function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
@@ -268,7 +268,7 @@ function onCalls(calls){
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
-    phone.ringId=id;
+    phone.ringId=id;try{const rq=c._request;console.info('SIP incoming',{from:rq&&rq.from&&rq.from.toString(),hdr:rq&&rq.headers&&Object.keys(rq.headers)})}catch(e){}
     // a customer the dialer called while the surveyor is in dialer mode goes straight in (like ToChat); any other incoming call rings with answer / decline
     (async()=>{const auto=dialOn&&await isDialerLead(num);if(phone.ringId!==id)return;
       if(auto){phone.ringId=null;answer(id);startCallUi(id,num);return}
