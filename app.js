@@ -83,7 +83,7 @@ async function load(v){
     return {hot:a.data||[],sel:b.data||[]};
   }
   if(v==='seller'){const a=await sb.from('leads').select(COLS).eq('stage','seller').eq('seller_id',me.id).order('assigned_at',{ascending:false}).limit(500);return {mine:a.data||[]}}
-  if(v==='lists'){const [a,b]=await Promise.all([sb.from('lists').select('*').order('created_at',{ascending:false}),sb.rpc('campaign_stats')]);const st={};(b.data||[]).forEach(r=>st[r.list_id]=r);return {lists:a.data||[],stats:st,showNew:data.showNew||false}}
+  if(v==='lists'){spamCheck().then(()=>{if(view==='lists')render()});const [a,b]=await Promise.all([sb.from('lists').select('*').order('created_at',{ascending:false}),sb.rpc('campaign_stats')]);const st={};(b.data||[]).forEach(r=>st[r.list_id]=r);return {lists:a.data||[],stats:st,showNew:data.showNew||false}}
   if(v==='mgr'){
     const [a,b]=await Promise.all([
       sb.from('leads').select('surveyor_id,stage').gte('handled_at',startOfDay()).limit(5000),
@@ -149,8 +149,13 @@ function survey(){
   if(!cur){mid=`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>${dialOn?'ממתינים לשיחה…':'החייגן כבוי'}</h2><p class="mute">${dialOn?'כשלקוח עונה, הכרטיס שלו ייפתח כאן.':'מחברים את הטלפון, בוחרים קמפיין ולוחצים על "הפעלת חייגן אוטומטי".'}</p>
     <form id="lookup" class="t2-lookup"><input id="ph" inputmode="tel" autocomplete="off" placeholder="פתיחת כרטיס לפי טלפון"><button class="t2-btn" type="submit">פתיחה</button></form></div>`}
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
-    const ev=(l._ev||[]).filter(e=>e.action!=='sip_invite'||true);
-    const evs=ev.length?ev.map(e=>{const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:'';
+    const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+    const callEv=c=>{const m=Math.floor((c.duration||0)/60),sec=pad((c.duration||0)%60);const ans=/ANSWER/i.test(c.status||'');
+      const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(String(t.speaker??''))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
+      return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(c.at))}</span><span class="t2-evdot call${ans?'':' miss'}"></span><div class="t2-evb"><div><b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${m}:${sec} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}</div>
+      ${c.record_url&&ans?`<audio controls preload="none" src="${esc(c.record_url)}" style="width:100%;margin-top:6px;height:36px"></audio>`:''}
+      ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
+    const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(EV[e.action]||e.action)}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
     mid=`${callBar()}<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>
      <div class="t2-box"><div class="t2-bt">סטטוס שיחה</div><div class="t2-bv">${st}</div></div>
@@ -189,6 +194,12 @@ function seller(){
   <div class="f2"><div><label>סטטוס</label><select data-f="status" data-id="${l.id}">${opt(STATUS.map(s=>[s,s]),l.status||'חדש')}</select></div><div><label>שיחה חוזרת</label><input type="date" data-f="seller_cb" data-id="${l.id}" value="${esc(l.seller_cb||'')}"></div><div><label>מחיר הצעה (₪ לחודש)</label><input inputmode="decimal" data-f="price" data-id="${l.id}" value="${esc(l.price??'')}"></div></div>
   <label>הערות מוכרן</label><textarea rows="2" data-f="seller_notes" data-id="${l.id}">${esc(l.seller_notes||'')}</textarea></div>`).join(''):'<div class="card empty">אין לך לידים כרגע</div>'}`;
 }
+async function spamCheck(){try{const since=new Date(Date.now()-3*3600e3).toISOString();
+  const {data}=await sb.from('calls').select('status,type').gte('at',since).limit(5000);const out=(data||[]).filter(c=>!/incoming/i.test(c.type||''));
+  const tot=out.length,ans=out.filter(c=>/ANSWER/i.test(c.status||'')).length;data_spam={tot,ans,rate:tot?Math.round(ans/tot*100):null};}catch(e){data_spam=null}}
+let data_spam=null;
+function spamBanner(){const s=data_spam;if(!s||!s.tot)return '';const low=s.tot>=30&&s.rate<10;
+  return `<div class="${low?'alert':'info'}" style="margin-bottom:12px">${low?'⚠️ <b>ייתכן שהמספר 072-2514246 סומן כספאם:</b> ':'<b>אחוז מענה ב־3 השעות האחרונות:</b> '}${s.ans} נענו מתוך ${s.tot} שיחות יוצאות (${s.rate}%)${low?'. כדאי לבדוק את המספר באפליקציות זיהוי ולשקול להחליף מספר יוצא.':''}</div>`}
 function lists(){
   const {lists=[],stats={}}=data;const adm=me.role==='admin';
   const pct=(n,t)=>t?Math.round(n/t*100)+'%':'0%';
@@ -201,7 +212,7 @@ function lists(){
      ${rows.map(([l,n,p])=>`<div class="cp-r"><span>${l} <span class="mute">(${p})</span></span><b>${n.toLocaleString('he-IL')}</b></div>`).join('')}
      ${adm?`<div class="cp-r"><span>נשלחו לחייגן <b>${(+b.sent||0).toLocaleString('he-IL')}</b></span><span><select data-cnt="${b.id}" aria-label="כמה מספרים לשלוח"><option>20</option><option selected>50</option><option>100</option><option>300</option><option>1000</option><option value="all">הכל</option></select> <button class="btn" data-push="${b.id}">שליחה לחייגן</button></span></div>`:''}</div>`};
   const newCard=adm?`<button class="cp cp-new" id="newCamp"><span>+</span>קמפיין חדש</button>`:'';
-  return `<h2>קמפיינים</h2><div class="cps">${newCard}${lists.filter(b=>b.active).map(card).join('')}</div>
+  return `${spamBanner()}<h2>קמפיינים</h2><div class="cps">${newCard}${lists.filter(b=>b.active).map(card).join('')}</div>
   ${adm&&data.showNew?`<div class="card" id="newBox"><h2>קמפיין חדש</h2><p class="mute">קובץ Excel או CSV. המערכת מזהה לבד את עמודת הטלפון ואת עמודת השם. מספרים כפולים או לא תקינים מסוננים, ומספר שכבר קיים במערכת נשאר בקמפיין הקודם שלו.</p>
   <div class="row"><div><label for="bname">שם הקמפיין</label><input id="bname" placeholder="למשל: G3 דצמבר"></div><div><label for="file">קובץ</label><input id="file" type="file" accept=".csv,.xlsx,.xls,.txt"></div></div><div id="preview"></div></div>`:''}
   ${lists.some(b=>!b.active)?`<details class="card"><summary><b>קמפיינים לא פעילים (${lists.filter(b=>!b.active).length})</b></summary><div class="cps" style="margin-top:12px">${lists.filter(b=>!b.active).map(card).join('')}</div></details>`:''}
@@ -318,6 +329,7 @@ async function openCard(raw){
   if(error){fail(error);return}
   cur=l||{phone:p,name:'',extra:'',stage:'pool',calls:0};pick=null;lTab='act';sTab='mine';
   if(cur.id){const {data:ev}=await sb.from('lead_events').select('action,data,at,user_id').eq('lead_id',cur.id).order('at').limit(200);cur._ev=ev||[]}
+  {const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',p).order('at').limit(100);cur._calls=cl||[]}
   if(!data.mine)data=await load('survey');
   skipKeep=true;render();$('c_name')?.focus();
 }
