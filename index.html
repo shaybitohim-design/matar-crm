@@ -224,6 +224,7 @@ h2{font-weight:500}
 
 /* note box pinned to the bottom of the screen, like ToChat */
 @media(min-width:761px){.t2{height:calc(100vh - 70px);min-height:520px}.t2-mid{min-height:0}.t2-hist{flex:1 1 auto;min-height:0}.t2-evs{flex:1 1 auto;max-height:none;min-height:0}.t2-right,.t2-left{min-height:0}.t2-right .t2-list,.t2-cust{min-height:0}.t2-lbody{overflow-y:auto}}
+.t2-rec{display:inline-block;margin-top:6px;background:#eef5ff;color:#2196f3;border:1px solid #cfe3fb;border-radius:20px;padding:4px 14px;text-decoration:none;font-weight:500}
 </style>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -237,6 +238,6 @@ h2{font-weight:500}
 <div class="modal" id="modal"><div class="card" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20261209n"></script>
+<script src="app.js?v=20261209o"></script>
 </body>
 </html>
