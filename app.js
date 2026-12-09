@@ -113,7 +113,7 @@ function survey(){
   // right column: follow-ups / search
   const items=sTab==='cb'?cbsAll:(sResults||[]);
   const right=`<aside class="tc-side"><div class="tc-tabs"><button data-st="cb" aria-selected="${sTab==='cb'}">שיחות מעקב</button><button data-st="search" aria-selected="${sTab==='search'}">חיפוש</button></div>
-   ${sTab==='search'?`<form id="sform" class="tc-search"><input id="sq" value="${esc(sQuery)}" placeholder="שם או טלפון" aria-label="חיפוש"><button class="b" type="submit">חיפוש</button></form>`:`<div class="tc-count">${cbsAll.length} שיחות מעקב</div>`}
+   ${sTab==='search'?`<form id="sform" class="tc-search"><input id="sq" value="${esc(sQuery)}" placeholder="שם או טלפון" aria-label="חיפוש"><button class="b" type="submit">חיפוש</button></form><button class="b" id="newLead" style="margin:6px 10px;color:#1f6fd1;background:none;border:0;cursor:pointer">+ יצירת לקוח/ה חדש/ה</button>`:`<div class="tc-count">${cbsAll.length} שיחות מעקב</div>`}
    <div class="tc-list">${items.length?items.map(l=>{const late=l.stage==='cb'&&((l.cb_date||'')<today()||(l.cb_date===today()&&(l.cb_time||'')<pad(new Date().getHours())+':'+pad(new Date().getMinutes())));
      return `<button class="tc-item${cur&&cur.phone===l.phone?' on':''}" data-open="${esc(l.phone)}"><span class="tc-name">${esc(l.name||showPhone(l.phone))}</span><span class="tc-when${late?' late':''}">${l.stage==='cb'?esc((l.cb_time?l.cb_time+', ':'')+dayLbl(l.cb_date)):esc(STAGE[l.stage]||'')}</span><span class="tc-sub">${esc(listName(l.list_id)||showPhone(l.phone))}</span><span class="tc-fu">${l.stage==='cb'?'Follow Up':''}</span></button>`}).join(''):`<div class="empty">${sTab==='cb'?'אין שיחות מעקב':'חפשו לפי שם או טלפון'}</div>`}</div></aside>`;
   // middle: dialer or customer card
@@ -373,6 +373,11 @@ document.addEventListener('submit',async e=>{
   }
   if(e.target.id==='sipForm'){const u=$('sipU').value,p=$('sipP').value;if($('sipR').checked){try{localStorage.setItem('matar.sip',JSON.stringify({u,p}))}catch(_){}}closeModal();phoneConnect(u,p);return}
   if(e.target.id==='lookup')openCard($('ph').value);
+  if(e.target.id==='nlForm'){const p=normPhone($('nlP').value);if(!p){toast('מספר טלפון לא תקין');return}
+    const {data:ex}=await sb.from('leads').select('id,name').eq('phone',p).maybeSingle();
+    if(ex){closeModal();toast('הלקוח כבר קיים במערכת – פותח את הכרטיס');openCard(p);return}
+    const {error}=await sb.from('leads').insert({phone:p,name:$('nlN').value.trim()||null,notes:$('nlT').value.trim()||null,stage:'pool',surveyor_id:me.id,sent_to_dialer:true});
+    if(error){fail(error);return}closeModal();toast('הלקוח נוצר');openCard(p);return}
   if(e.target.id==='sform'){sQuery=$('sq').value.trim();const q=sQuery.replace(/[%,()]/g,'');const p=q.replace(/\D/g,'');let r=sb.from('leads').select(COLS).limit(50);r=p.length>=4?r.ilike('phone','%'+p+'%'):r.ilike('name','%'+q+'%');const {data:d,error}=await r;if(error){fail(error);return}sResults=d||[];render()}
 });
 document.addEventListener('click',async e=>{
@@ -384,6 +389,9 @@ document.addEventListener('click',async e=>{
   if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
   if(t.id==='dialOff'){dialOn=false;render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
+  if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
+    <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
+    <div class="btns" style="margin-top:12px"><button class="b p" type="submit">יצירה ופתיחת כרטיס</button></div></form>`);setTimeout(()=>$('nlP')?.focus(),50);return}
   if(t.id==='ringAns'){const d=$('ringBox');const id=d.dataset.id,num=d.dataset.num;ringStop();answer(id);startCallUi(id,num);return}
   if(t.id==='ringRej'){const d=$('ringBox');const id=d.dataset.id;ringStop();try{phone.ua.audio.terminateCall(id)}catch(e){}return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
