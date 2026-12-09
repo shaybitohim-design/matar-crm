@@ -24,8 +24,8 @@ const fail=(e,msg)=>{console.error(e);toast(msg||'שגיאה: '+(e?.message||'')
 
 let me=null, people=[], view=null, cur=null, data={}, chan=null;
 const pname=id=>(people.find(p=>p.id===id)||{}).full_name||'';
-const sellers=()=>people.filter(p=>p.active&&(p.role==='seller'||p.role==='admin'));
-const tabsFor=r=>r==='surveyor'?[['survey','סוקרת'],['lists','קמפיינים']]:r==='seller'?[['seller','הלידים שלי']]:[['dist','חלוקה'],['seller','הלידים שלי'],['survey','מסך סוקרת'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']];
+const sellers=()=>people.filter(p=>p.active&&(p.role==='seller'||p.also_seller));
+const tabsFor=r=>r==='surveyor'?[['survey','סוקרת'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['seller','הלידים שלי']]:[['dist','חלוקה'],['seller','הלידים שלי'],['survey','מסך סוקרת'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']];
 
 // ---------- auth ----------
 function loginView(msg){
@@ -251,8 +251,15 @@ function mgr(){
   <div class="card"><h2>מוכרנים</h2><table class="stack"><thead><tr><th>מוכרן</th><th>לידים</th><th>נסגרו</th><th>סך הצעות (₪)</th></tr></thead><tbody>${se.map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${x.a}</td><td class="n">${x.c}</td><td class="n">${x.p.toLocaleString('he-IL')}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function users(){
-  return `<div class="info">משתמש חדש פותחים ב-Supabase: Authentication ← Users ← Add user (אימייל + סיסמה). הוא יופיע כאן כ"סוקרת", ופה קובעים לו שם ותפקיד.</div>
-  <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
+  const R=[['surveyor','סוקרת'],['seller','מוכרן'],['admin','מנהל']];
+  return `<div class="card"><h2>פתיחת משתמש חדש</h2><form id="nuForm" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end" autocomplete="off">
+  <label>שם<input id="nu_name" required></label>
+  <label>אימייל<input id="nu_mail" type="email" dir="ltr" required placeholder="shay.bitohim+name@gmail.com"></label>
+  <label>תפקיד<select id="nu_role">${opt(R,'surveyor')}</select></label>
+  <label><span><input type="checkbox" id="nu_also"> גם מוכרן (מקבל לידים)</span></label>
+  <label>סיסמה (לפחות 6 תווים)<input id="nu_pw" type="text" autocomplete="new-password" dir="ltr" required minlength="6"></label>
+  <button class="b p" id="nuBtn">פתיחת משתמש</button></form></div>
+  <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>גם מוכרן</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="also_seller" data-id="${p.id}" aria-label="גם מוכרן">${opt([['false','לא'],['true','כן']],String(!!p.also_seller))}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
 let skipKeep=false;
 function render(){if(!me)return;if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus()}
@@ -441,6 +448,11 @@ async function saveList(){
 // ---------- events ----------
 document.addEventListener('submit',async e=>{
   e.preventDefault();
+  if(e.target.id==='nuForm'){const b=$('nuBtn');b.disabled=true;
+    const body={full_name:$('nu_name').value.trim(),email:$('nu_mail').value.trim(),role:$('nu_role').value,also_seller:$('nu_also').checked,password:$('nu_pw').value};
+    const {data:r,error}=await sb.functions.invoke('users',{body});b.disabled=false;
+    if(error||!r?.ok){let m=r?.error;try{m=m||(await error.context.json()).error}catch{}toast('לא נפתח: '+(m||'שגיאה'));return}
+    toast('המשתמש '+body.full_name+' נפתח');await go('users');return}
   if(e.target.id==='loginForm'){
     $('loginBtn').disabled=true;
     const {error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
@@ -522,7 +534,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='dialList'){dialList=t.value;render();if(dialOn)feedDialer(dialList);return}
   if(t.dataset.f){let v=t.value.trim();if(t.dataset.f==='price')v=v===''?null:parseFloat(v.replace(/[^\d.]/g,''))||null;if(t.dataset.f==='seller_cb'&&!v)v=null;
     const {error}=await sb.from('leads').update({[t.dataset.f]:v}).eq('id',t.dataset.id);error?fail(error,'השמירה נכשלה'):toast('נשמר');return}
-  if(t.dataset.u){let v=t.value;if(t.dataset.u==='active')v=v==='true';const {error}=await sb.from('profiles').update({[t.dataset.u]:v}).eq('id',t.dataset.id);if(error){fail(error);return}const p=people.find(x=>x.id===t.dataset.id);if(p)p[t.dataset.u]=v;toast('נשמר');return}
+  if(t.dataset.u){let v=t.value;if(t.dataset.u==='active'||t.dataset.u==='also_seller')v=v==='true';const {error}=await sb.from('profiles').update({[t.dataset.u]:v}).eq('id',t.dataset.id);if(error){fail(error);return}const p=people.find(x=>x.id===t.dataset.id);if(p)p[t.dataset.u]=v;toast('נשמר');return}
   if(t.id==='file'&&t.files[0]){
     const f=t.files[0];$('preview').innerHTML='<p class="mute">קורא את הקובץ…</p>';
     try{parsed=analyse(await readFile(f));
