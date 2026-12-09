@@ -225,6 +225,18 @@ h2{font-weight:500}
 /* note box pinned to the bottom of the screen, like ToChat */
 @media(min-width:761px){.t2{height:calc(100vh - 70px);min-height:520px}.t2-mid{min-height:0}.t2-hist{flex:1 1 auto;min-height:0}.t2-evs{flex:1 1 auto;max-height:none;min-height:0}.t2-right,.t2-left{min-height:0}.t2-right .t2-list,.t2-cust{min-height:0}.t2-lbody{overflow-y:auto}}
 .t2-rec{display:inline-block;margin-top:6px;background:#eef5ff;color:#2196f3;border:1px solid #cfe3fb;border-radius:20px;padding:4px 14px;text-decoration:none;font-weight:500}
+#fone{position:fixed;left:16px;bottom:16px;z-index:900;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:8px}
+.fone-tgl{min-width:56px;height:56px;border-radius:28px;border:0;background:#0cc13f;color:#fff;font-size:22px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;padding:0 16px;font-family:inherit}
+.fone-tgl.on{background:#fc4929;font-size:16px;font-weight:700}
+.fone-pan{width:240px;background:#fff;border:1px solid #e4e9f3;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px}
+.fone-pan .phst{margin:0 0 8px}
+#foneNum{width:100%;font-size:20px;text-align:center;letter-spacing:1px;margin-bottom:8px}
+.fone-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.fone-pad button{height:42px;border-radius:10px;border:1px solid #e4e9f3;background:#f7f8fc;font-size:18px;font-family:inherit;cursor:pointer}
+.fone-pad button:hover{background:#e7f9ec}
+.fone-row{display:flex;gap:6px}.fone-row .b{flex:1}
+#foneCall{background:#0cc13f;color:#fff;border-color:#0cc13f}
+.fone-call{text-align:center;margin-bottom:8px;font-size:16px}.fone-call #callTimer{font-weight:800;font-size:20px}
 </style>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -238,6 +250,6 @@ h2{font-weight:500}
 <div class="modal" id="modal"><div class="card" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20261209t"></script>
+<script src="app.js?v=20261209u"></script>
 </body>
 </html>
