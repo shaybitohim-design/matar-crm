@@ -150,7 +150,8 @@ function survey(){
      <label>אימייל<input id="c_mail" type="email" dir="ltr" value="${v('email')}"></label></div></div>`;
   }else if(sTab==='search'){
     rbody=`<form id="sform" class="t2-search"><input id="sq" value="${esc(sQuery)}" placeholder="שם / טלפון" aria-label="חיפוש"></form><button class="t2-link t2-new" id="newLead">+ יצירת לקוח/ה חדש/ה</button>
-     <div class="t2-list">${(sResults||mine).map(item).join('')||'<div class="t2-empty">אין תוצאות</div>'}</div>`;
+     <div class="t2-list">${sResults?(sResults.map(item).join('')||'<div class="t2-empty">אין תוצאות</div>'):(()=>{let r=[];try{r=JSON.parse(localStorage.getItem('matar.recent.'+me.id)||'[]')}catch(e){}
+       return r.length?r.map(x=>`<button class="t2-item${cur&&cur.phone===x.p?' on':''}" data-open="${esc(x.p)}"><span class="t2-iname">${esc(x.n||showPhone(x.p))}</span><span class="t2-isub"><span>${esc(me.full_name)}</span><span>${esc(fmtTime(x.t))}</span></span></button>`).join(''):'<div class="t2-empty">כאן יופיעו הלקוחות האחרונים שפתחת</div>'})()}</div>`;
   }else if(sTab==='cb'){
     rbody=`<div class="t2-count">${cbsAll.length} שיחות מעקב</div><div class="t2-list">${cbsAll.map(item).join('')||'<div class="t2-empty">אין שיחות מעקב</div>'}</div>`;
   }else{rbody=`<div class="t2-list">${mine.map(item).join('')||'<div class="t2-empty">אין עדיין לקוחות בטיפול היום</div>'}</div>`}
@@ -162,7 +163,7 @@ function survey(){
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
     const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const callEv=c=>{const m=Math.floor((c.duration||0)/60),sec=pad((c.duration||0)%60);const ans=/ANSWER/i.test(c.status||'');
-      const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(String(t.speaker??''))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
+      const spk=x=>({Speaker0:'נציג/ה',Speaker1:'לקוח/ה'}[x]||x||'');const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(spk(String(t.speaker??'')))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(c.at))}</span><span class="t2-evdot call${ans?'':' miss'}"></span><div class="t2-evb"><div><b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${m}:${sec} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}</div>
       ${c.record_url&&ans?`<audio controls preload="none" src="${esc(c.record_url)}" style="width:100%;margin-top:6px;height:36px"></audio>`:''}
       ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
@@ -342,6 +343,7 @@ async function openCard(raw){
   const {data:l,error}=await sb.from('leads').select(COLS).eq('phone',p).maybeSingle();
   if(error){fail(error);return}
   cur=l||{phone:p,name:'',extra:'',stage:'pool',calls:0};pick=null;lTab='act';sTab='mine';
+  try{const k='matar.recent.'+me.id;let r=JSON.parse(localStorage.getItem(k)||'[]').filter(x=>x.p!==p);r.unshift({p,n:cur.name||'',t:new Date().toISOString()});localStorage.setItem(k,JSON.stringify(r.slice(0,50)))}catch(e){}
   if(cur.id){const {data:ev}=await sb.from('lead_events').select('action,data,at,user_id').eq('lead_id',cur.id).order('at').limit(200);cur._ev=ev||[]}
   {const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',p).order('at').limit(100);cur._calls=cl||[]}
   if(!data.mine)data=await load('survey');
