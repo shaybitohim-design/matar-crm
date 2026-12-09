@@ -165,7 +165,7 @@ function survey(){
      <div class="t2-list">${sResults?(sResults.map(item).join('')||'<div class="t2-empty">אין תוצאות</div>'):(()=>{let r=[];try{r=JSON.parse(localStorage.getItem('matar.recent.'+me.id)||'[]')}catch(e){}
        return r.length?r.map(x=>`<button class="t2-item${cur&&cur.phone===x.p?' on':''}" data-open="${esc(x.p)}"><span class="t2-iname">${esc(x.n||showPhone(x.p))}</span><span class="t2-isub"><span>${esc(me.full_name)}</span><span>${esc(fmtTime(x.t))}</span></span></button>`).join(''):'<div class="t2-empty">כאן יופיעו הלקוחות האחרונים שפתחת</div>'})()}</div>`;
   }else if(sTab==='cb'){
-    rbody=`${hot.length?`<div class="t2-count">${hot.length} לידים לחלוקה</div><div class="t2-list">${hot.map(l=>item({...l,_k:'hot'})).join('')}</div>`:''}<div class="t2-count">${cbsAll.length} שיחות מעקב</div><div class="t2-list">${cbsAll.map(item).join('')||'<div class="t2-empty">אין שיחות מעקב</div>'}</div>`;
+    rbody=`${hot.length?`<div class="t2-count">${hot.length} לידים לחלוקה</div><div class="t2-list" style="flex:none;max-height:40%">${hot.map(l=>item({...l,_k:'hot'})).join('')}</div>`:''}<div class="t2-count">${cbsAll.length} שיחות מעקב</div><div class="t2-list">${cbsAll.map(item).join('')||'<div class="t2-empty">אין שיחות מעקב</div>'}</div>`;
   }else{rbody=`<div class="t2-list">${mine.map(item).join('')||'<div class="t2-empty">אין עדיין לקוחות בטיפול היום</div>'}</div>`}
   const right=`<aside class="t2-right">${cur||dialOn?bar:''}${tabs}${rbody}</aside>`;
   // ----- middle -----
