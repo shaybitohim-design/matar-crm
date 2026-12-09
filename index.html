@@ -6,7 +6,7 @@
 <title>מטר – מערכת לידים</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Assistant:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: shipped internal product for a sales floor – calm, fast, no decoration
    IDEA: a lead card passing hand to hand – list → surveyor → Itzik → seller
@@ -178,6 +178,48 @@ main:has(.t2){max-width:none;padding:10px}
 .t2-x{background:#111;color:#fff;border:0;border-radius:6px;width:46px;cursor:pointer;font-size:16px}
 .t2-kpi{display:flex;gap:12px;align-items:center;border:1px solid var(--ln);border-radius:10px;padding:12px}
 .t2-kic{width:40px;height:40px;border-radius:50%;background:#eef2f7;display:grid;place-items:center}.t2-kbig{font-size:24px;font-weight:800}
+
+/* ===== ToChat look: white panels, thin top bar, icon rail on the right ===== */
+:root{--tcx-ink:#414b60;--tcx-line:#e4e9f3;--tcx-bg:#f7f8fc;--tcx-g:#0cc13f;--tcx-gl:#e7f9ec;--tcx-b:#2196f3;--tcx-r:#fc4929;--tcx-mute:#8a94a6;color-scheme:light}
+body{font-family:Heebo,Assistant,Arial,sans-serif;background:var(--tcx-bg);color:var(--tcx-ink);padding-right:44px}
+header{background:#fff;color:var(--tcx-ink);border-bottom:1px solid var(--tcx-line);padding:0 14px;position:sticky;top:0;z-index:40}
+.top{padding:0;min-height:44px;gap:10px}
+.logo{background:#ff8a2a;color:#fff;font-size:14px;padding:2px 9px;border-radius:14px}
+h1{font-size:16px;font-weight:500;color:var(--tcx-ink)}
+.who{font-size:13px;color:var(--tcx-mute)}
+.who button{color:var(--tcx-ink);border:1px solid var(--tcx-line);background:#fff;font:500 13px Heebo,sans-serif;min-height:30px;padding:3px 10px;border-radius:6px}
+nav#tabs{position:fixed;top:0;right:0;bottom:0;width:44px;background:#fff;border-left:1px solid var(--tcx-line);flex-direction:column;align-items:center;padding-top:50px;gap:4px;z-index:50;overflow:visible}
+nav#tabs button{width:44px;height:42px;padding:0;border-radius:0;color:#8a94a6;background:none;display:grid;place-items:center;position:relative;min-height:0}
+nav#tabs button svg{width:20px;height:20px}
+nav#tabs button[aria-selected=true]{color:#ff8a2a;background:none}
+nav#tabs button:hover::after{content:attr(data-label);position:absolute;right:48px;background:#414b60;color:#fff;font:500 13px Heebo,sans-serif;padding:4px 10px;border-radius:6px;white-space:nowrap}
+main{padding:12px}
+.card{background:#fff;border:1px solid var(--tcx-line);border-radius:6px;box-shadow:none}
+.mute{color:var(--tcx-mute)}
+input,select,textarea{border-color:var(--tcx-line);font-family:Heebo,Assistant,sans-serif;color:var(--tcx-ink)}
+.b{font-family:Heebo,sans-serif;border-radius:6px}.b.p{background:var(--tcx-b);border-color:var(--tcx-b)}
+/* surveyor screen exact colours */
+.t2{--g:var(--tcx-g);--gl:var(--tcx-gl);--b:var(--tcx-b);--o:var(--tcx-r);--ln:var(--tcx-line);--bg2:#f8f9fd;min-height:calc(100vh - 70px)}
+.t2-right,.t2-left,.t2-box{background:#fff;border-color:var(--tcx-line)}
+.t2-bar{font:500 16px Heebo,sans-serif}.t2-bar.on{background:#09a535}
+.t2-tabs button{font:500 14px Heebo,sans-serif;color:var(--tcx-mute)}
+.t2-hist .t2-evs{background:#fff}.t2-camp{background:#f8f9fd}
+.t2-bub{background:#f3f6fc;border:1px solid var(--tcx-line)}
+.t2-fubtn{opacity:1;border-radius:30px;font:500 15px Heebo,sans-serif}.t2-fubtn:not(.on){background:#fff;color:var(--tcx-b);border:1px solid var(--tcx-line)}
+.t2-ok2,.t2-no2{border:1px solid var(--tcx-line);border-radius:30px;font:400 16px Heebo,sans-serif}
+.t2-close{background:var(--tcx-r);border-radius:4px;font:500 14px Heebo,sans-serif}
+.t2-x{border-radius:4px}
+.t2-kpi{border-color:var(--tcx-line);border-radius:6px}
+/* campaigns, ToChat cards */
+.cps{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.cp{background:#fff;border:1px solid var(--tcx-line);border-radius:6px;font-size:14px;color:var(--tcx-ink)}
+.cp-h{border-color:var(--tcx-line);padding:12px 14px}.cp-h b{font-size:16px}
+.cp-g{border-color:var(--tcx-line)}.cp-g>div{border-color:var(--tcx-line)!important;padding:8px 14px}
+.cp-g span{color:var(--tcx-mute);font-size:13px}.cp-g b{font-size:17px;font-weight:500}.cp-g em{color:var(--tcx-g)}
+.cp-r{border-color:var(--tcx-line);padding:9px 14px}.cp-r .mute{color:#9db4d6}
+.cp-sw{width:30px;height:16px;background:#c9d3e3}.cp-sw i{top:-2px;width:20px;height:20px;box-shadow:0 1px 3px #0003}.cp-sw[aria-checked=true]{background:#9cc9f5}.cp-sw[aria-checked=true] i{background:var(--tcx-b);inset-inline-start:12px}
+.cp-new{border:1px solid var(--tcx-line);background:#fff;color:var(--tcx-ink);font:400 15px Heebo,sans-serif}.cp-new span{color:var(--tcx-b)}
+h2{font-weight:500}
 </style>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -191,6 +233,6 @@ main:has(.t2){max-width:none;padding:10px}
 <div class="modal" id="modal"><div class="card" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20261209h"></script>
+<script src="app.js?v=20261209i"></script>
 </body>
 </html>

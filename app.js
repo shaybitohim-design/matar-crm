@@ -100,7 +100,11 @@ async function refresh(soft){
   try{data=await load(view)}catch(e){fail(e,'שגיאה בטעינה')}
   render();
 }
-function renderTabs(){const t=tabsFor(me.role);$('tabs').innerHTML=t.length>1?t.map(([v,l])=>`<button role="tab" data-v="${v}" aria-selected="${v===view}">${l}</button>`).join(''):''}
+const ICO={survey:'<path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/>',
+ dist:'<path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/>',seller:'<path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z"/>',
+ lists:'<path d="M3 10v4h3l5 4V6L6 10H3zm13.5 2A4.5 4.5 0 0014 8v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z"/>',
+ mgr:'<path d="M5 9h3v11H5zm5.5-5h3v16h-3zM16 13h3v7h-3z"/>',users:'<path d="M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 00-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 001.7 1L11 21h4l.4-2.7a7.4 7.4 0 001.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z"/>'};
+function renderTabs(){const t=tabsFor(me.role);$('tabs').innerHTML=t.length>1?t.map(([v,l])=>`<button role="tab" data-v="${v}" data-label="${esc(l)}" aria-label="${esc(l)}" aria-selected="${v===view}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICO[v]||''}</svg></button>`).join(''):''}
 
 // ---------- views ----------
 let sTab='mine', sQuery='', sResults=null, dialOn=false, dialList='';
