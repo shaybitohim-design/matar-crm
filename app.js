@@ -55,6 +55,9 @@ async function afterLogin(){
   const hv=(location.hash||'').slice(1);view=tabs.some(t=>t[0]===hv)?hv:tabs[0][0];
   $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="chpw">החלפת סיסמה</button><button id="logout">יציאה</button>`;
   if(me.role!=='seller'){listen();const sv=sipSaved();if(me.role==='surveyor'&&sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
+  if(!afterLogin.timer){const tick=async()=>{const had=data_spam&&data_spam.tot>=30&&data_spam.rate<10;await spamCheck();const low=data_spam&&data_spam.tot>=30&&data_spam.rate<10;if(low!==had&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render();
+      if(cur&&cur.phone){const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',cur.phone).order('at').limit(100);if(cl&&cl.length!==(cur._calls||[]).length){cur._calls=cl;if(!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}}};
+    tick();afterLogin.timer=setInterval(tick,60000)}
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
 }
@@ -198,7 +201,7 @@ async function spamCheck(){try{const since=new Date(Date.now()-3*3600e3).toISOSt
   const {data}=await sb.from('calls').select('status,type').gte('at',since).limit(5000);const out=(data||[]).filter(c=>!/incoming/i.test(c.type||''));
   const tot=out.length,ans=out.filter(c=>/ANSWER/i.test(c.status||'')).length;data_spam={tot,ans,rate:tot?Math.round(ans/tot*100):null};}catch(e){data_spam=null}}
 let data_spam=null;
-function spamBanner(){const s=data_spam;if(!s||!s.tot)return '';const low=s.tot>=30&&s.rate<10;
+function spamBanner(onlyLow){const s=data_spam;if(!s||!s.tot)return '';const low=s.tot>=30&&s.rate<10;if(onlyLow&&!low)return '';
   return `<div class="${low?'alert':'info'}" style="margin-bottom:12px">${low?'⚠️ <b>ייתכן שהמספר 072-2514246 סומן כספאם:</b> ':'<b>אחוז מענה ב־3 השעות האחרונות:</b> '}${s.ans} נענו מתוך ${s.tot} שיחות יוצאות (${s.rate}%)${low?'. כדאי לבדוק את המספר באפליקציות זיהוי ולשקול להחליף מספר יוצא.':''}</div>`}
 function lists(){
   const {lists=[],stats={}}=data;const adm=me.role==='admin';
@@ -232,7 +235,7 @@ function users(){
   <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
 let skipKeep=false;
-function render(){if(!me)return;if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus()}
+function render(){if(!me)return;if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus()}
 
 
 // ---------- browser phone (Voicenter WebRTC via opensips-js) ----------
