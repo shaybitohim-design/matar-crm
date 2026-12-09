@@ -144,7 +144,7 @@ function survey(){
   let mid;
   if(!cur){mid=`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>${dialOn?'ממתינים לשיחה…':'החייגן כבוי'}</h2><p class="mute">${dialOn?'כשלקוח עונה, הכרטיס שלו ייפתח כאן.':'מחברים את הטלפון, בוחרים קמפיין ולוחצים על "הפעלת חייגן אוטומטי".'}</p>
     <form id="lookup" class="t2-lookup"><input id="ph" inputmode="tel" autocomplete="off" placeholder="פתיחת כרטיס לפי טלפון"><button class="t2-btn" type="submit">פתיחה</button></form></div>`}
-  else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc((l.cb_time||'')+(l.cb_date?', '+dayLbl(l.cb_date):''))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
+  else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
     const ev=(l._ev||[]).filter(e=>e.action!=='sip_invite'||true);
     const evs=ev.length?ev.map(e=>{const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(EV[e.action]||e.action)}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
