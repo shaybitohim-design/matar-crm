@@ -227,8 +227,9 @@ async function phoneConnect(u,p){
     const ua=new Cls({configuration:{session_timers:false,uri:`sip:${u}@${SIP_DOMAIN}`,password:p},socketInterfaces:[`wss://${SIP_DOMAIN}`],sipDomain:SIP_DOMAIN,sipOptions:{session_timers:false,extraHeaders:[],pcConfig:{}},modules:['audio']});
     phone.ua=ua;try{phoneBC&&phoneBC.postMessage('takeover')}catch(e){}
     const mine=()=>phone.ua===ua; // ignore events from an older connection
-    ua.on('ready',v=>{if(!mine())return;if(v&&phone.state!=='ready'){phone.state='ready';try{ua.audio.setDND(false)}catch(e){}render();toast('הטלפון מחובר')}});
-    ua.on('registered',()=>{if(!mine())return;try{ua.audio.setDND(false)}catch(e){}if(phone.state!=='ready'){phone.state='ready';render()}});
+    ua.on('ready',v=>{if(!mine())return;try{ua.audio.setDND(false)}catch(e){}});
+    ua.on('registered',()=>{if(!mine())return;try{ua.audio.setDND(false)}catch(e){}phone.regAt=Date.now();if(phone.state!=='ready'){phone.state='ready';render();toast('הטלפון מחובר לוויסנטר')}});
+    ua.on('unregistered',()=>{if(!mine())return;phone.state='connecting';render();setTimeout(()=>{if(mine()){try{ua.register()}catch(_){}}},2000)});
     ua.on('connection',v=>{if(!mine())return;if(!v){phone.state='connecting';render()}});
     ua.on('changeActiveCalls',c=>{if(mine())onCalls(c)});
     ua.on('registrationFailed',e=>{if(!mine())return;const cause=(e&&e.cause)||'';const code=e&&e.response&&e.response.status_code;console.warn('SIP registrationFailed',cause,code);
