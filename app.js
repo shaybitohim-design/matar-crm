@@ -306,7 +306,8 @@ function sipSaved(){try{return JSON.parse(localStorage.getItem('matar.sip')||'nu
 function phoneDialog(msg){
   const sv=sipSaved()||{};
   modal(`<h2>חיבור הטלפון</h2><p class="mute">פעם אחת בכל מחשב. את סיסמת ה-SIP רואים בממשק של ויסנטר: הגדרות ← שלוחות ← סמל העין ליד "סיסמת SIP".</p>
-  <form id="sipForm"><label for="sipU">שלוחה</label><input id="sipU" list="sipL" dir="ltr" autocomplete="off" required value="${esc(sv.u||'')}" placeholder="שם משתמש SIP"><datalist id="sipL">${SIP_EXT.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')}</datalist>
+  <form id="sipForm"><label for="sipU">שלוחה</label><select id="sipU">${opt(SIP_EXT,SIP_EXT.some(e=>e[0]===sv.u)?sv.u:SIP_EXT[0][0])}</select>
+  <label for="sipU2" class="mute" style="font-size:13px">או שם משתמש SIP אחר (לשלוחה חדשה)</label><input id="sipU2" dir="ltr" autocomplete="off" value="${esc(SIP_EXT.some(e=>e[0]===sv.u)?'':(sv.u||''))}">
   <label for="sipP">סיסמת SIP</label><input id="sipP" type="password" dir="ltr" autocomplete="off" required>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input id="sipR" type="checkbox" style="width:auto;min-height:0" checked> לזכור במחשב הזה</label>
   ${msg?`<div class="alert" style="margin-top:10px">${esc(msg)}</div>`:''}
@@ -520,7 +521,7 @@ document.addEventListener('submit',async e=>{
     if(error){setPwView('לא הצלחתי לשמור: '+error.message);return}
     afterLogin.pwDone=true;try{history.replaceState(null,'',location.pathname)}catch(_){}toast('הסיסמה נשמרה');afterLogin();
   }
-  if(e.target.id==='sipForm'){const u=$('sipU').value,p=$('sipP').value;if($('sipR').checked){try{localStorage.setItem('matar.sip',JSON.stringify({u,p}))}catch(_){}}closeModal();phoneConnect(u,p);return}
+  if(e.target.id==='sipForm'){const u=($('sipU2')?.value||'').trim()||$('sipU').value,p=$('sipP').value;if($('sipR').checked){try{localStorage.setItem('matar.sip',JSON.stringify({u,p}))}catch(_){}}closeModal();phoneConnect(u,p);return}
   if(e.target.id==='lookup')openCard($('ph').value);
   if(e.target.id==='noteForm'){const txt=$('noteTxt').value.trim();if(!txt||!cur)return;
     if(!cur.id){const r=await sb.from('leads').insert({phone:cur.phone,name:$('c_name')?.value||null,stage:'pool',surveyor_id:me.id,sent_to_dialer:true}).select('id').single();if(r.error){fail(r.error);return}cur.id=r.data.id}
