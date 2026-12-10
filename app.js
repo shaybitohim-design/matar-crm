@@ -57,7 +57,9 @@ async function afterLogin(){
   if(me.role!=='seller')listen();{const sv=sipSaved();if(me.role!=='admin'&&sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
   if(!afterLogin.timer){const tick=async()=>{if(me.role!=='seller'){await loadTalk();if(view==='survey'&&!cur&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}const had=data_spam&&data_spam.tot>=30&&data_spam.rate<35;await spamCheck();const low=data_spam&&data_spam.tot>=30&&data_spam.rate<35;if(low!==had&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render();
       if(cur&&cur.phone){const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',cur.phone).order('at').limit(100);if(cl&&cl.length!==(cur._calls||[]).length){cur._calls=cl;if(!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}}};
-    tick();afterLogin.timer=setInterval(tick,60000)}
+    tick();afterLogin.timer=setInterval(tick,60000);
+    // keep Voicenter's queue topped up while the dialer is on, so the surveyor never has to restart it
+    setInterval(()=>{if(dialOn&&dialList)feedDialer(dialList,true)},180000)}
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
 }
@@ -338,9 +340,11 @@ async function phoneConnect(u,p){
 }
 // like ToChat: starting the dialer (or switching campaign) puts the next numbers of that campaign into Voicenter's dialer
 let feedInfo=null;
-async function feedDialer(listId){if(!listId)return;feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render();
+async function feedDialer(listId,quiet){if(!listId)return;
+  if(quiet){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});const d=JSON.parse(c.voicenter).Data;if((d.TotalPendingCalls||0)>=20)return}catch(e){return}}if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
   const {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:50}});
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
+  if(quiet){if(r.sent){feedInfo={sent:r.sent,msg:`נוספו לחייגן עוד ${r.sent} מספרים – החייגן ממשיך`};render()}return}
   feedInfo=r.sent?{sent:r.sent,msg:`נכנסו לחייגן ${r.sent} מספרים – החייגן מחייג`}:{sent:0,msg:'אין מספרים חדשים בקמפיין הזה – כל המספרים כבר נשלחו לחייגן. מספרים שלא ענו מקבלים ניסיון חוזר לפי הגדרות ויסנטר. אפשר לבחור קמפיין אחר.'};render()}
 function startCallUi(id,num){phone.callId=id;phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
@@ -387,7 +391,7 @@ function onCalls(calls){
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
     phone.ringId=id;logInvite(c,num);
     // a customer the dialer called while the surveyor is in dialer mode goes straight in (like ToChat); any other incoming call rings with answer / decline
-    (async()=>{const auto=false;if(phone.ringId!==id)return; // every incoming call rings until we can tell dialer calls apart for sure
+    (async()=>{const auto=dialOn&&!cur;if(phone.ringId!==id)return; // like ToChat: while the dialer is on and no card is open the call goes straight in; otherwise it rings with answer / decline
       if(auto){phone.ringId=null;answer(id);startCallUi(id,num);return}
       let name='';try{const p=normPhone(num);if(p){const {data}=await sb.from('leads').select('name').eq('phone',p).maybeSingle();name=data?.name||''}}catch(e){}
       if(phone.ringId===id)ringStart(name,num,id)})();
