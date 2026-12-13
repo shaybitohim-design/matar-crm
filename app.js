@@ -315,6 +315,8 @@ function phoneDialog(msg){
 }
 let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
 window.addEventListener('pagehide',()=>{availStop();try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
+// calls from the dialer queue reach only someone who pressed "start dialer" (like ToChat): otherwise the phone is on do-not-disturb and the queue passes the customer to the next free surveyor
+function applyDND(){try{phone.ua&&phone.ua.audio.setDND(!dialOn)}catch(e){}}
 async function phoneConnect(u,p){
   phone.state='connecting';render();
   try{
@@ -327,8 +329,8 @@ async function phoneConnect(u,p){
     const ua=new Cls({configuration:{session_timers:false,uri:`sip:${u}@${SIP_DOMAIN}`,password:p},socketInterfaces:[`wss://${SIP_DOMAIN}`],sipDomain:SIP_DOMAIN,sipOptions:{session_timers:false,extraHeaders:[],pcConfig:{}},modules:['audio']});
     phone.ua=ua;try{phoneBC&&phoneBC.postMessage('takeover')}catch(e){}
     const mine=()=>phone.ua===ua; // ignore events from an older connection
-    ua.on('ready',v=>{if(!mine())return;try{ua.audio.setDND(false)}catch(e){}});
-    ua.on('registered',()=>{if(!mine())return;try{ua.audio.setDND(false)}catch(e){}phone.regAt=Date.now();if(phone.state!=='ready'){phone.state='ready';render();toast('הטלפון מחובר לוויסנטר')}});
+    ua.on('ready',v=>{if(!mine())return;applyDND()});
+    ua.on('registered',()=>{if(!mine())return;applyDND();phone.regAt=Date.now();if(phone.state!=='ready'){phone.state='ready';render();toast('הטלפון מחובר לוויסנטר')}});
     ua.on('unregistered',()=>{if(!mine())return;phone.state='connecting';render();setTimeout(()=>{if(mine()){try{ua.register()}catch(_){}}},2000)});
     ua.on('connection',v=>{if(!mine())return;if(!v){phone.state='connecting';render()}});
     ua.on('changeActiveCalls',c=>{if(mine())onCalls(c)});
@@ -544,8 +546,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();try{phone.ua.audio.setDND(false)}catch(e){}render();feedDialer(dialList);return}
-  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
+  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;applyDND();render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
