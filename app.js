@@ -464,14 +464,14 @@ async function outcome(o){
   cur=null;phone.ended=false;clearPhoneParam();await refresh();
 }
 // voicemail answered: hang up and send the lead back to the dialer by the same retry rule as unanswered calls
-// (6 attempts in 7 days, at most 2 a day, morning then afternoon ~4h later, Sun-Thu)
-function nextTryLocal(now,dn,id){
+// (copied from ToChat: attempts 1-9 every 3 hours, 9-13 once a day, at most 3 a day, after 13 the lead is closed; dialing hours Sun-Thu 09:00-18:00)
+function nextTryLocal(now,n,dn,id){
   const work=d=>d.getDay()<=4, at=(d,h,m)=>{const x=new Date(d);x.setHours(h,m,0,0);return x};
-  const nextWork=(d,n)=>{const x=new Date(d);let k=0;while(k<n){x.setDate(x.getDate()+1);if(work(x))k++}return x};
-  const mins=now.getHours()*60+now.getMinutes();
-  if(mins<13*60&&dn<2){let t=new Date(now.getTime()+4*36e5);if(t<at(now,13,30))t=at(now,13,30);
-    if(t<=at(now,17,30))return t;return new Date(at(nextWork(now,1),13,30).getTime()+(id%60)*6e4)}
-  return new Date(at(nextWork(now,dn>=2?2:1),9,0).getTime()+(id%150)*6e4);
+  const nextWork=d=>{const x=new Date(d);do{x.setDate(x.getDate()+1)}while(!work(x));return x};
+  const morning=d=>new Date(at(nextWork(d),9,0).getTime()+(id%60)*6e4);
+  if(dn>=3)return morning(now);
+  if(n<9){const t=new Date(now.getTime()+3*36e5);return (work(t)&&t<=at(now,17,45)&&t.getDate()===now.getDate())?t:morning(now)}
+  const t=nextWork(now);t.setHours(Math.min(Math.max(now.getHours(),9),17),now.getMinutes(),0,0);return t;
 }
 async function voicemail(){
   if(phone.callId){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){}}
@@ -481,11 +481,11 @@ async function voicemail(){
   const now=new Date(),day=dLocal(now),dn=(l.dial_day===day?(l.dial_day_n||0):0)+1,n=(l.dial_attempts||0)+1;
   const f=readCard();
   const row={notes:f.notes,surveyor_id:me.id,handled_at:now.toISOString(),calls:(l.calls||0)+1,dial_attempts:n,dial_day:day,dial_day_n:dn,sent_to_dialer:false};
-  if(n>=6){row.stage='na';row.next_try=null}else{row.stage='pool';row.next_try=nextTryLocal(now,dn,l.id).toISOString()}
+  if(n>=13){row.stage='na';row.next_try=null}else{row.stage='pool';row.next_try=nextTryLocal(now,n,dn,l.id).toISOString()}
   const {error}=await sb.from('leads').update(row).eq('id',l.id);
   if(error){fail(error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:'vm',data:{attempt:n,next_try:row.next_try||undefined}}).then(()=>{});
-  toast(n>=6?'תא קולי – 6 ניסיונות, הליד סומן "לא ענה"':'תא קולי – הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
+  toast(n>=13?'תא קולי – 13 ניסיונות, הליד סומן "לא ענה"':'תא קולי – הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
   cur=null;phone.ended=false;clearPhoneParam();await refresh();
 }
 function clearPhoneParam(){try{if(location.search)history.replaceState(null,'',location.pathname+'#'+view)}catch(e){}}
