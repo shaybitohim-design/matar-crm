@@ -185,12 +185,17 @@ function survey(){
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
     const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const lastCall=(l._calls||[]).filter(c=>Array.isArray(c.transcript)&&c.transcript.length).slice(-1)[0];
+    // events copied from ToChat (Idan's mirrored leads) – shown like ToChat's history
+    const tcEv=e=>{const d=e.data||{};const L={Comment:'הערה',Followup:'Follow Up',Done:'הליד נסגר',SubStatusChanged:'שינוי סטטוס',CallRecordCreated:'📞 שיחה',AISummary:'סיכום AI',History:'היסטוריה'};
+      const fd=d.followDate?new Date(d.followDate).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+      return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot note"></span><div class="t2-evb"><div><b>${esc(L[d.kind]||d.kind||'עדכון')}</b> · <span class="mute">${esc(d.by||'')} · טוצ'אט</span>${fd?' · '+esc(fd):''}${d.status?' · '+esc(d.status):''}${d.sec?' · '+Math.floor(d.sec/60)+':'+pad(d.sec%60)+" דק'":''}</div>
+      ${d.text?`<div class="t2-bub">${esc(d.text)}</div>`:''}${d.link?`<a class="t2-rec" href="${esc(d.link)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a>`:''}${d.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(d.summary)}</div>`:''}</div></div>`};
     const callEv=c=>{const m=Math.floor((c.duration||0)/60),sec=pad((c.duration||0)%60);const ans=/ANSWER/i.test(c.status||'');
       const spk=x=>({Speaker0:'נציג/ה',Speaker1:'לקוח/ה'}[x]||x||'');const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(spk(String(t.speaker??'')))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(c.at))}</span><span class="t2-evdot call${ans?'':' miss'}"></span><div class="t2-evb"><div><b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${m}:${sec} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}</div>
       ${c.record_url&&ans?`<a class="t2-rec" href="${esc(c.record_url)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a>`:''}
       ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"${c===lastCall?' open':''}><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
-    const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:e.action==='seller_update'?` · ${esc(d.status||'')}${d.seller_cb?' · Follow Up '+esc(d.seller_cbt||'')+' | '+esc(dayLbl(d.seller_cb)):''}`:'';
+    const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);if(e.action==='tc')return tcEv(e);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:e.action==='seller_update'?` · ${esc(d.status||'')}${d.seller_cb?' · Follow Up '+esc(d.seller_cbt||'')+' | '+esc(dayLbl(d.seller_cb)):''}`:'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
     mid=`${callBar()}<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>
      <div class="t2-box"><div class="t2-bt">סטטוס שיחה</div><div class="t2-bv">${st}</div></div>
@@ -448,11 +453,13 @@ async function outcome(o){
   if(o!=='close'&&cur&&me.role==='surveyor'&&['hot','seller'].includes(cur.stage)){toast('הליד כבר הועבר לחלוקה – אי אפשר לטפל בו');return}
   if(o==='go'){if(!pick){toast('בוחרים סטטוס: Follow Up, עסקה נסגרה, לא רלוונטי או לא ענה');return}o=pick}
   if(o==='vm'){await voicemail();return}
+  if(o==='na'&&cur&&cur.id&&cur.stage==='cb'){await voicemail(true);return}
   if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}cur=null;phone.ended=false;clearPhoneParam();render();return}
   const f=readCard();
   if(o==='cb'&&!f.cb_date)f.cb_date=dLocal(new Date(Date.now()+864e5));
   const stage=o==='na'?(cur.stage&&!['pool','na'].includes(cur.stage)?cur.stage:'na'):o;
   const row={...f,stage,surveyor_id:me.id,handled_at:new Date().toISOString(),calls:(cur.calls||0)+1};
+  if(o==='cb'){row.dial_attempts=0;row.dial_day=null;row.dial_day_n=0;row.next_try=null;row.sent_to_dialer=false}
   const to=o==='hot'?($('c_to')?.value||cur._to||''):'';if(to){row.stage='seller';row.seller_id=to;row.status='חדש';row.assigned_at=new Date().toISOString()}
   const btns=app.querySelectorAll('[data-o]');btns.forEach(b=>b.disabled=true);
   let res;
@@ -473,7 +480,14 @@ function nextTryLocal(now,n,dn,id){
   if(n<9){const t=new Date(now.getTime()+3*36e5);return (work(t)&&t<=at(now,17,45)&&t.getDate()===now.getDate())?t:morning(now)}
   const t=nextWork(now);t.setHours(Math.min(Math.max(now.getHours(),9),17),now.getMinutes(),0,0);return t;
 }
-async function voicemail(){
+// Follow Up not answered (copied from ToChat): back to the dialer for any free agent - attempt 1-2 after 1 hour, then once a day, up to 10 attempts
+function nextTryFU(now,n,id){
+  const work=d=>d.getDay()<=4;
+  if(n<2){const t=new Date(now.getTime()+36e5);if(work(t)&&t.getHours()<18&&t.getDate()===now.getDate())return t}
+  const t=new Date(now);do{t.setDate(t.getDate()+1)}while(!work(t));t.setHours(Math.min(Math.max(now.getHours(),9),17),now.getMinutes(),0,0);return t;
+}
+async function voicemail(fuNa){
+  const fu=fuNa||cur.stage==='cb';
   if(phone.callId){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){}}
   if(!cur.id){cur=null;phone.ended=false;render();toast('נותק');return}
   const {data:l,error:e1}=await sb.from('leads').select('id,dial_attempts,dial_day,dial_day_n,calls').eq('id',cur.id).single();
@@ -481,11 +495,12 @@ async function voicemail(){
   const now=new Date(),day=dLocal(now),dn=(l.dial_day===day?(l.dial_day_n||0):0)+1,n=(l.dial_attempts||0)+1;
   const f=readCard();
   const row={notes:f.notes,surveyor_id:me.id,handled_at:now.toISOString(),calls:(l.calls||0)+1,dial_attempts:n,dial_day:day,dial_day_n:dn,sent_to_dialer:false};
-  if(n>=13){row.stage='na';row.next_try=null}else{row.stage='pool';row.next_try=nextTryLocal(now,n,dn,l.id).toISOString()}
+  const max=fu?10:13;
+  if(n>=max){row.stage='na';row.next_try=null}else{row.stage='pool';row.next_try=(fu?nextTryFU(now,n,l.id):nextTryLocal(now,n,dn,l.id)).toISOString()}
   const {error}=await sb.from('leads').update(row).eq('id',l.id);
   if(error){fail(error,'השמירה נכשלה – נסו שוב');return}
-  sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:'vm',data:{attempt:n,next_try:row.next_try||undefined}}).then(()=>{});
-  toast(n>=13?'תא קולי – 13 ניסיונות, הליד סומן "לא ענה"':'תא קולי – הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
+  sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:fuNa?'na':'vm',data:{fu:fu||undefined,attempt:n,next_try:row.next_try||undefined}}).then(()=>{});
+  toast(n>=max?(fu?'Follow Up – ':'תא קולי – ')+max+' ניסיונות, הליד סומן "לא ענה"':(fuNa?'לא ענה – ':'תא קולי – ')+'הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
   cur=null;phone.ended=false;clearPhoneParam();await refresh();
 }
 function clearPhoneParam(){try{if(location.search)history.replaceState(null,'',location.pathname+'#'+view)}catch(e){}}
