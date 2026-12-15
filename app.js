@@ -132,7 +132,7 @@ async function loadTalk(){try{const ext=(SIP_EXT.find(x=>x[0]===(sipSaved()||{})
   const {data}=await sb.from('calls').select('duration,status,extension,rep').gte('at',startOfDay()).limit(5000);
   talkToday=(data||[]).filter(c=>/ANSWER/i.test(c.status||'')&&(!nm||String(c.extension||'').includes(nm)||String(c.rep||'')===me.full_name)).reduce((t,c)=>t+(c.duration||0),0)}catch(e){talkToday=null}}
 const hms=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/3600)+':'+pad(Math.floor(s%3600/60))};
-const EV={note:'הערה',cb:'נקבעה שיחת מעקב',hot:'מעוניין – הועבר לאיציק לחלוקה',no:'סומן לא רלוונטי',na:'לא ענה',sip_invite:'שיחה נכנסת',assign:'הועבר למוכרן',created:'לקוח/ה נוצר/ה',seller_update:'עדכון מוכרן'};
+const EV={note:'הערה',cb:'נקבעה שיחת מעקב',hot:'מעוניין – הועבר לאיציק לחלוקה',no:'סומן לא רלוונטי',na:'לא ענה',vm:'תא קולי – ניסיון חוזר',sip_invite:'שיחה נכנסת',assign:'הועבר למוכרן',created:'לקוח/ה נוצר/ה',seller_update:'עדכון מוכרן'};
 function survey(){
   const {mine=[],cbs=[],cbsAll=[],hot=[],lists=[],closed=0}=data;
   const newCalls=mine.filter(l=>(l.calls||0)<=1).length;
@@ -221,6 +221,7 @@ function survey(){
     <div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
     <button class="t2-fubtn${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
     <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">${pick==='hot'?'✓ מעוניין – העבר '+(cur._to?'ל'+esc(pname(cur._to)):'לאיציק'):'✓ מעוניין – העברה'}</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
+    <button class="t2-vm" data-o="vm" title="מנתק את השיחה ומחזיר את הליד לחייגן לניסיון חוזר">📼 תא קולי – ניתוק וניסיון חוזר</button>
     <button class="t2-link" data-pick="na" style="${pick==='na'?'font-weight:800':''}">${pick==='na'?'● ':''}לא ענה / ניתק</button>
     <div class="t2-two"><label class="t2-in">שעה<input id="c_cbt" type="time" value="${esc(cur.cb_time||'')}"></label><label class="t2-in">תאריך<input id="c_cbd" type="date" value="${esc(cur.cb_date||'')}"></label></div>
     ${pick==='hot'?`<label class="t2-in">העברה להמשך טיפול אל<select id="c_to">${opt([['','איציק – לחלוקה'],...sellers().filter(p=>p.id!==me.id||me.role!=='surveyor').map(p=>[p.id,p.full_name+' (ישירות)'])],cur._to||'')}</select></label>`:`<label class="t2-in">נציג/ה מטפל/ת<select id="c_rep">${opt([[me.id,'אני - '+me.full_name]],me.id)}</select></label>`}
@@ -446,6 +447,7 @@ function readCard(){const m={name:'c_name',insurance:'c_ins',id_num:'c_id',birth
 async function outcome(o){
   if(o!=='close'&&cur&&me.role==='surveyor'&&['hot','seller'].includes(cur.stage)){toast('הליד כבר הועבר לחלוקה – אי אפשר לטפל בו');return}
   if(o==='go'){if(!pick){toast('בוחרים סטטוס: Follow Up, עסקה נסגרה, לא רלוונטי או לא ענה');return}o=pick}
+  if(o==='vm'){await voicemail();return}
   if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}cur=null;phone.ended=false;clearPhoneParam();render();return}
   const f=readCard();
   if(o==='cb'&&!f.cb_date)f.cb_date=dLocal(new Date(Date.now()+864e5));
@@ -459,6 +461,31 @@ async function outcome(o){
   if(res.error){btns.forEach(b=>b.disabled=false);fail(res.error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:res.data.id,user_id:me.id,action:o,data:{to:to||undefined,notes:f.notes||undefined,cb_date:o==='cb'?f.cb_date:undefined,cb_time:o==='cb'?f.cb_time:undefined}}).then(()=>{});
   toast({hot:to?'הליד הועבר ל'+pname(to):'הליד הועבר לאיציק לחלוקה',cb:'נקבעה שיחה חוזרת',no:'סומן לא רלוונטי',na:'נשמר'}[o]);
+  cur=null;phone.ended=false;clearPhoneParam();await refresh();
+}
+// voicemail answered: hang up and send the lead back to the dialer by the same retry rule as unanswered calls
+// (6 attempts in 7 days, at most 2 a day, morning then afternoon ~4h later, Sun-Thu)
+function nextTryLocal(now,dn,id){
+  const work=d=>d.getDay()<=4, at=(d,h,m)=>{const x=new Date(d);x.setHours(h,m,0,0);return x};
+  const nextWork=(d,n)=>{const x=new Date(d);let k=0;while(k<n){x.setDate(x.getDate()+1);if(work(x))k++}return x};
+  const mins=now.getHours()*60+now.getMinutes();
+  if(mins<13*60&&dn<2){let t=new Date(now.getTime()+4*36e5);if(t<at(now,13,30))t=at(now,13,30);
+    if(t<=at(now,17,30))return t;return new Date(at(nextWork(now,1),13,30).getTime()+(id%60)*6e4)}
+  return new Date(at(nextWork(now,dn>=2?2:1),9,0).getTime()+(id%150)*6e4);
+}
+async function voicemail(){
+  if(phone.callId){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){}}
+  if(!cur.id){cur=null;phone.ended=false;render();toast('נותק');return}
+  const {data:l,error:e1}=await sb.from('leads').select('id,dial_attempts,dial_day,dial_day_n,calls').eq('id',cur.id).single();
+  if(e1){fail(e1);return}
+  const now=new Date(),day=dLocal(now),dn=(l.dial_day===day?(l.dial_day_n||0):0)+1,n=(l.dial_attempts||0)+1;
+  const f=readCard();
+  const row={notes:f.notes,surveyor_id:me.id,handled_at:now.toISOString(),calls:(l.calls||0)+1,dial_attempts:n,dial_day:day,dial_day_n:dn,sent_to_dialer:false};
+  if(n>=6){row.stage='na';row.next_try=null}else{row.stage='pool';row.next_try=nextTryLocal(now,dn,l.id).toISOString()}
+  const {error}=await sb.from('leads').update(row).eq('id',l.id);
+  if(error){fail(error,'השמירה נכשלה – נסו שוב');return}
+  sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:'vm',data:{attempt:n,next_try:row.next_try||undefined}}).then(()=>{});
+  toast(n>=6?'תא קולי – 6 ניסיונות, הליד סומן "לא ענה"':'תא קולי – הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
   cur=null;phone.ended=false;clearPhoneParam();await refresh();
 }
 function clearPhoneParam(){try{if(location.search)history.replaceState(null,'',location.pathname+'#'+view)}catch(e){}}
