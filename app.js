@@ -186,7 +186,9 @@ function survey(){
     const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const lastCall=(l._calls||[]).filter(c=>Array.isArray(c.transcript)&&c.transcript.length).slice(-1)[0];
     // events copied from ToChat (Idan's mirrored leads) – shown like ToChat's history
-    const tcEv=e=>{const d=e.data||{};const L={Comment:'הערה',Followup:'Follow Up',Done:'הליד נסגר',SubStatusChanged:'שינוי סטטוס',CallRecordCreated:'📞 שיחה',AISummary:'סיכום AI',History:'היסטוריה'};
+    const tcEv=e=>{const d=e.data||{};
+      if(d.kind==='History'&&d.title){const ls=(d.lines||[]).filter(x=>x!=='האזנה'&&!/^שימו לב: המידע שנוצר על ידי ה-AI/.test(x));const meta=ls.filter(x=>x.length<=30),body=ls.filter(x=>x.length>30);
+        return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot note"></span><div class="t2-evb"><div><b>${esc(d.title)}</b> · <span class="mute">${esc(meta.join(' · '))}${meta.length?' · ':''}טוצ'אט</span></div>${body.length?`<div class="t2-bub" style="white-space:pre-line">${esc(body.join('\n'))}</div>`:''}</div></div>`}const L={Comment:'הערה',Followup:'Follow Up',Done:'הליד נסגר',SubStatusChanged:'שינוי סטטוס',CallRecordCreated:'📞 שיחה',AISummary:'סיכום AI',History:'היסטוריה'};
       const fd=d.followDate?new Date(d.followDate).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot note"></span><div class="t2-evb"><div><b>${esc(L[d.kind]||d.kind||'עדכון')}</b> · <span class="mute">${esc(d.by||'')} · טוצ'אט</span>${fd?' · '+esc(fd):''}${d.status?' · '+esc(d.status):''}${d.sec?' · '+Math.floor(d.sec/60)+':'+pad(d.sec%60)+" דק'":''}</div>
       ${d.text?`<div class="t2-bub">${esc(d.text)}</div>`:''}${d.link?`<a class="t2-rec" href="${esc(d.link)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a>`:''}${d.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(d.summary)}</div>`:''}</div></div>`};
@@ -433,7 +435,13 @@ function foneDial(){const raw=(foneNum||'').replace(/[^\d*#+]/g,'');let n=raw.st
   if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}
   if(n.length<3){toast('מקלידים מספר');return}
   if(phone.callId){toast('כבר יש שיחה פעילה');return}
-  try{phone.ua.audio.initCall(n,false);toast('מחייג ל-'+n+'…')}catch(e){fail(e,'החיוג נכשל')}}
+  try{phone.ua.audio.initCall(n,false);toast('מחייג ל-'+n+'…')}catch(e){fail(e,'החיוג נכשל');return}
+  autoLead(n)}
+// a seller who dials a number that is not in the system gets a lead for it automatically, so the call, recording and summary show in "הלידים שלי"
+async function autoLead(n){try{if(!/^0\d{8,9}$/.test(n))return;if(!(me.role==='seller'||me.role==='admin'||me.also_seller))return;
+  const {data:ex}=await sb.from('leads').select('id').eq('phone',n).maybeSingle();if(ex)return;
+  const {error}=await sb.from('leads').insert({phone:n,name:'',stage:'seller',seller_id:me.id,status:'בטיפול',assigned_at:new Date().toISOString(),extra:'נפתח אוטומטית מחיוג ידני'});
+  if(!error){toast('נפתח ליד חדש ב"הלידים שלי" למספר '+n);setTimeout(()=>refresh(true),1500)}}catch(e){}}
 function callBar(){
   if(phone.callId)return `<div class="callbar on"><span class="pulse"></span><b>בשיחה</b> <span id="callTimer" dir="ltr">00:00</span><span style="flex:1"></span><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div>`;
   if(phone.ended)return `<div class="callbar"><b>השיחה הסתיימה</b> – ממלאים את הפרטים ובוחרים תוצאה</div>`;
