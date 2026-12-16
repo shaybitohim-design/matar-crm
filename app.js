@@ -97,7 +97,7 @@ async function load(v){
   }
   if(v==='seller'){const a=await sb.from('leads').select(COLS).eq('stage','seller').eq('seller_id',me.id).order('assigned_at',{ascending:false}).limit(500);return {mine:a.data||[]}}
   if(v==='lists'){spamCheck().then(()=>{if(view==='lists')render()});const [a,b]=await Promise.all([sb.from('lists').select('*').order('created_at',{ascending:false}),sb.rpc('campaign_stats')]);const st={};(b.data||[]).forEach(r=>st[r.list_id]=r);return {lists:a.data||[],stats:st,showNew:data.showNew||false}}
-  if(v==='mgr'){
+  if(v==='mgr'){await spamCheck();
     const [a,b]=await Promise.all([
       sb.from('leads').select('surveyor_id,stage').gte('handled_at',startOfDay()).limit(5000),
       sb.from('leads').select('seller_id,status,price').eq('stage','seller').limit(5000)]);
@@ -254,8 +254,14 @@ function seller(){
 }
 async function spamCheck(){try{const since=new Date(Date.now()-3*3600e3).toISOString();
   const {data}=await sb.from('calls').select('status,type').gte('at',since).limit(5000);const out=(data||[]).filter(c=>!/incoming/i.test(c.type||''));
-  const tot=out.length,ans=out.filter(c=>/ANSWER/i.test(c.status||'')).length;data_spam={tot,ans,rate:tot?Math.round(ans/tot*100):null};}catch(e){data_spam=null}}
-let data_spam=null;
+  const tot=out.length,ans=out.filter(c=>/ANSWER/i.test(c.status||'')).length;data_spam={tot,ans,rate:tot?Math.round(ans/tot*100):null};}catch(e){data_spam=null}
+  try{const {data:ns}=await sb.from('number_status').select('number,app,label,spam,scanned_at').order('number');data_nums=ns||[]}catch(e){data_nums=[]}}
+let data_spam=null,data_nums=[];
+// Voicenter spam report (copied daily into number_status): red banner for every number an app marked as spam
+function numBanner(){const bad=(data_nums||[]).filter(n=>n.spam);if(!bad.length)return '';const by={};bad.forEach(n=>{(by[n.number]=by[n.number]||[]).push(n.app)});
+  return `<div class="alert" style="margin-bottom:12px;background:#fde2e1;border-color:#e5484d;color:#9b1c1c">🚫 <b>מספר יוצא סומן כספאם:</b> ${Object.entries(by).map(([k,v])=>esc(k.replace(/^(\d{3})(\d{3})(\d{4})$/,'$1-$2-$3'))+' ('+esc(v.join(', '))+')').join(' · ')}. לפי דוח הספאם של Voicenter – כדאי להחליף את המספר.</div>`}
+function numTable(){const ns=data_nums||[];if(!ns.length)return '';const last=ns.map(n=>n.scanned_at).filter(Boolean).sort().pop();
+  return `<h3>מספרים יוצאים – דוח ספאם (Voicenter)</h3><table class="stack"><tr><th>מספר</th><th>אפליקציה</th><th>סיווג</th><th>השם שהלקוח רואה</th></tr>${ns.map(n=>`<tr><td>${esc(n.number)}</td><td>${esc(n.app)}</td><td>${n.spam?'<b style="color:#c00">ספאם</b>':'✅ לא ספאם'}</td><td>${esc(n.label||'')}</td></tr>`).join('')}</table><div class="muted" style="margin:4px 0 14px">סריקה אחרונה: ${last?esc(new Date(last).toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})):'—'}</div>`}
 function spamBanner(onlyLow){const s=data_spam;if(!s||!s.tot)return '';const spam=s.tot>=30&&s.rate<10,weak=s.tot>=30&&s.rate<35;const low=weak;if(onlyLow&&!low)return '';
   const head=spam?'⚠️ <b>ייתכן שהמספר 072-2514246 סומן כספאם:</b> ':weak?'⚠️ <b>אחוז מענה נמוך (היעד 35% ומעלה) – הנציגות מחכות יותר מדי:</b> ':'<b>אחוז מענה ב־3 השעות האחרונות:</b> ';
   const tail=spam?'. כדאי לבדוק את המספר באפליקציות זיהוי ולשקול להחליף מספר יוצא.':weak?'. כדאי לבדוק את המספר יוצא ואת איכות הרשימה.':'';
@@ -285,7 +291,7 @@ function mgr(){
   const mx=Math.max(1,...sv.map(x=>x.h));
   return `<div class="stats"><div class="card"><div class="mute">שיחות שטופלו היום</div><div class="big">${td.length}</div></div><div class="card"><div class="mute">לידים חמים היום</div><div class="big">${sv.reduce((a,b)=>a+b.h,0)}</div></div></div>
   <div class="grid"><div class="card"><h2>סוקרות – היום</h2>${sv.length?sv.map(x=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n)}</span><span><b>${x.h}</b> חמים מתוך ${x.a}</span></div><div class="bar"><i style="width:${x.h/mx*100}%"></i></div></div>`).join(''):'<div class="empty">אין סוקרות במערכת</div>'}</div>
-  <div class="card"><h2>מוכרנים</h2><table class="stack"><thead><tr><th>מוכרן</th><th>לידים</th><th>נסגרו</th><th>סך הצעות (₪)</th></tr></thead><tbody>${se.map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${x.a}</td><td class="n">${x.c}</td><td class="n">${x.p.toLocaleString('he-IL')}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="card"><h2>מוכרנים</h2><table class="stack"><thead><tr><th>מוכרן</th><th>לידים</th><th>נסגרו</th><th>סך הצעות (₪)</th></tr></thead><tbody>${se.map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${x.a}</td><td class="n">${x.c}</td><td class="n">${x.p.toLocaleString('he-IL')}</td></tr>`).join('')}</tbody></table></div></div><div class="card" style="margin-top:14px">${numTable()||'<div class="muted">אין עדיין נתוני דוח ספאם.</div>'}</div>`;
 }
 function users(){
   const R=[['surveyor','סוקרת'],['seller','מוכרן'],['admin','מנהל']];
@@ -299,7 +305,7 @@ function users(){
   <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>גם מוכרן</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="also_seller" data-id="${p.id}" aria-label="גם מוכרן">${opt([['false','לא'],['true','כן']],String(!!p.also_seller))}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
 let skipKeep=false;
-function render(){if(!me)return;if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
+function render(){if(!me)return;if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
 
 
 // ---------- browser phone (Voicenter WebRTC via opensips-js) ----------
