@@ -161,7 +161,7 @@ function survey(){
      <label>תעודת זהות<input id="c_id" inputmode="numeric" value="${v('id_num')}"></label>
      <label>תאריך לידה<input id="c_birth" type="date" value="${v('birth')}"></label>
      <label>תאריך הנפקת ת.ז.<input id="c_issue" type="date" value="${v('id_issue')}"></label>
-     <label>אימייל<input id="c_mail" type="email" dir="ltr" value="${v('email')}"></label></div></div>`;
+     <label>אימייל<input id="c_mail" type="email" dir="ltr" value="${v('email')}"></label></div>${l.id&&!lock?`<div style="display:flex;justify-content:flex-end;padding:8px 2px 2px"><button class="b p" id="detSave" style="min-width:90px">💾 שמור</button></div>`:''}</div>`;
   }else if(sTab==='search'){
     rbody=`<form id="sform" class="t2-search"><input id="sq" value="${esc(sQuery)}" placeholder="שם / טלפון" aria-label="חיפוש"></form><button class="t2-link t2-new" id="newLead">+ יצירת לקוח/ה חדש/ה</button>
      <div class="t2-list">${sResults?(sResults.map(item).join('')||'<div class="t2-empty">אין תוצאות</div>'):(()=>{let r=[];try{r=JSON.parse(localStorage.getItem('matar.recent.'+me.id)||'[]')}catch(e){}
@@ -225,7 +225,7 @@ function survey(){
     ${cur.notes?`<div class="t2-bub"><b>הערות הסוקרת:</b> ${esc(cur.notes)}</div>`:''}
     <label class="t2-in">${cur.stage==='hot'?'העברה למוכרן':'העברה למוכרן אחר'}<select id="c_assign"><option value="">בחירה</option>${opt(sellers().map(p=>[p.id,p.full_name]),cur.stage==='seller'?cur.seller_id:'')}</select></label>
     <button class="t2-fubtn on" id="assignBtn">העבר</button>
-    <div class="t2-foot"><button class="t2-close" id="adminSave">שמירת פרטים ויציאה ⊗</button><button class="t2-x" data-o="close" title="יציאה בלי שמירה" aria-label="יציאה בלי שמירה">✕</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
+    <div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
     <button class="t2-fubtn${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
     <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">${pick==='hot'?'✓ מעוניין – העבר '+(cur._to?'ל'+esc(pname(cur._to)):'לאיציק'):'✓ מעוניין – העברה'}</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
     <button class="t2-vm" data-o="vm" title="מנתק את השיחה ומחזיר את הליד לחייגן לניסיון חוזר">📼 תא קולי – ניתוק וניסיון חוזר</button>
@@ -621,6 +621,10 @@ document.addEventListener('click',async e=>{
   if(t.dataset.key){const k=t.dataset.key;if(phone.callId){try{phone.ua.audio.sendDTMF?phone.ua.audio.sendDTMF(phone.callId,k):null}catch(e){}return}foneNum+=k;fone();return}
   if(t.id==='foneDel'){foneNum=foneNum.slice(0,-1);fone();return}
   if(t.id==='foneCall'){foneDial();return}
+  if(t.id==='detSave'&&cur&&cur.id){const f=readCard();const row={name:f.name,insurance:f.insurance,id_num:f.id_num,birth:f.birth||null,id_issue:f.id_issue||null,email:f.email};
+    for(const k of Object.keys(row))if(row[k]===undefined)delete row[k];
+    t.disabled=true;const {error}=await sb.from('leads').update(row).eq('id',cur.id);t.disabled=false;if(error){fail(error,'השמירה נכשלה');return}
+    Object.assign(cur,row);toast('הפרטים נשמרו');render();return}
   if(t.id==='adminSave'&&cur&&cur.id){const f=readCard();const row={name:f.name,insurance:f.insurance,id_num:f.id_num,birth:f.birth||null,id_issue:f.id_issue||null,email:f.email};
     for(const k of Object.keys(row))if(row[k]===undefined)delete row[k];
     t.disabled=true;const {error}=await sb.from('leads').update(row).eq('id',cur.id);t.disabled=false;if(error){fail(error,'השמירה נכשלה');return}
