@@ -592,7 +592,7 @@ document.addEventListener('submit',async e=>{
     if(ex){closeModal();toast('הלקוח כבר קיים במערכת – פותח את הכרטיס');openCard(p);return}
     const {error}=await sb.from('leads').insert({phone:p,name:$('nlN').value.trim()||null,notes:$('nlT').value.trim()||null,stage:'pool',surveyor_id:me.id,sent_to_dialer:true});
     if(error){fail(error);return}closeModal();toast('הלקוח נוצר');openCard(p);return}
-  if(e.target.id==='sform'){sQuery=$('sq').value.trim();const q=sQuery.replace(/[%,()]/g,'');const p=q.replace(/\D/g,'');let r=sb.from('leads').select(COLS).limit(50);r=p.length>=4?r.ilike('phone','%'+p+'%'):r.ilike('name','%'+q+'%');const {data:d,error}=await r;if(error){fail(error);return}sResults=d||[];render()}
+  if(e.target.id==='sform'){sQuery=$('sq').value.trim();const q=sQuery.replace(/[%,()]/g,'');const p=q.replace(/\D/g,'');let r=sb.from('leads').select(COLS).limit(50);r=p.length>=4?r.ilike('phone','%'+p+'%'):r.ilike('name','%'+q+'%');const {data:d,error}=await r;if(error){fail(error);return}sResults=d||[];render();const sq=$('sq');if(sq){sq.focus();sq.setSelectionRange(sq.value.length,sq.value.length)}}
 });
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
@@ -678,5 +678,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(me&&
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;loginView()}});
 afterLogin();
 
-document.addEventListener('input',e=>{if(e.target.id==='foneNum')foneNum=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='foneNum')foneNum=e.target.value;
+  // search while typing (like ToChat): no need to press Enter
+  if(e.target.id==='sq'){clearTimeout(window.__sqT);const v=e.target.value.trim(),d=v.replace(/\D/g,'');if(d.length>=4||(!d.length&&v.length>=2)){window.__sqT=setTimeout(()=>{const f=$('sform');if(f&&$('sq')&&$('sq').value.trim()===v){f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))}},500)}}});
 document.addEventListener('keydown',e=>{if(e.target.id==='foneNum'&&e.key==='Enter'){e.preventDefault();foneDial()}});
