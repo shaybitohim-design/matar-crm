@@ -25,7 +25,7 @@ const fail=(e,msg)=>{console.error(e);toast(msg||'שגיאה: '+(e?.message||'')
 let me=null, people=[], view=null, cur=null, data={}, chan=null;
 const pname=id=>(people.find(p=>p.id===id)||{}).full_name||'';
 const sellers=()=>people.filter(p=>p.active&&(p.role==='seller'||p.also_seller));
-const tabsFor=r=>(r==='surveyor'?[['survey','חייגן'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['survey','חייגן'],['seller','הלידים שלי']]:[['survey','חייגן'],['dist','חלוקה'],['seller','הלידים שלי'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']]).concat([['rates','תעריפונים']]);
+const tabsFor=r=>(r==='surveyor'?[['survey','חייגן'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['survey','חייגן'],['seller','הלידים שלי']]:[['survey','חייגן'],['dist','חלוקה'],['seller','הלידים שלי'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']]).concat([['ask','שאל'],['rates','תעריפונים']]);
 
 // ---------- auth ----------
 function loginView(msg){
@@ -106,14 +106,14 @@ async function load(v){
   if(v==='users'){const a=await sb.from('profiles').select('*').order('full_name');people=a.data||people;return {}}
   return {};
 }
-async function go(v){view=v;try{if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v)}catch(e){}renderTabs();app.innerHTML='<div class="card empty">טוען…</div>';await refresh()}
+async function go(v){view=v;if(v==='ask'){try{await loadAsk()}catch(e){}}try{if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v)}catch(e){}renderTabs();app.innerHTML='<div class="card empty">טוען…</div>';await refresh()}
 async function refresh(soft){
   if(soft&&app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
   if(soft&&view==='lists'&&data.showNew)return;
   try{data=await load(view)}catch(e){fail(e,'שגיאה בטעינה')}
   render();
 }
-const ICO={rates:'<path d="M6 2h12a2 2 0 012 2v16a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2zm1 3v4h10V5H7zm0 7v2h2v-2H7zm4 0v2h2v-2h-2zm4 0v6h2v-6h-2zm-8 4v2h2v-2H7zm4 0v2h2v-2h-2z"/>',survey:'<path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/>',
+const ICO={ask:'<path d="M4 3h16a2 2 0 012 2v11a2 2 0 01-2 2H9l-5 4v-4H4a2 2 0 01-2-2V5a2 2 0 012-2zm3 6v2h2V9H7zm4 0v2h2V9h-2zm4 0v2h2V9h-2z"/>',rates:'<path d="M6 2h12a2 2 0 012 2v16a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2zm1 3v4h10V5H7zm0 7v2h2v-2H7zm4 0v2h2v-2h-2zm4 0v6h2v-6h-2zm-8 4v2h2v-2H7zm4 0v2h2v-2h-2z"/>',survey:'<path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/>',
  dist:'<path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/>',seller:'<path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z"/>',
  lists:'<path d="M3 10v4h3l5 4V6L6 10H3zm13.5 2A4.5 4.5 0 0014 8v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z"/>',
  mgr:'<path d="M5 9h3v11H5zm5.5-5h3v16h-3zM16 13h3v7h-3z"/>',users:'<path d="M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 00-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 001.7 1L11 21h4l.4-2.7a7.4 7.4 0 001.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z"/>'};
@@ -307,9 +307,22 @@ function users(){
   <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>גם מוכרן</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="also_seller" data-id="${p.id}" aria-label="גם מוכרן">${opt([['false','לא'],['true','כן']],String(!!p.also_seller))}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
 let skipKeep=false;
+// "שאל": questions about clients, answered by the office bot (Zapier) through the ask table
+let askRows=[],askT=null;
+async function loadAsk(){const {data}=await sb.from('ask').select('id,question,answer,status,created_at,asked_by').order('created_at',{ascending:false}).limit(30);askRows=(data||[]).reverse()}
+function ask(){
+  const pending=askRows.some(r=>r.status!=='done');clearTimeout(askT);if(pending)askT=setTimeout(async()=>{if(view!=='ask')return;await loadAsk();const f=$('askQ'),v=f?f.value:'';render();if($('askQ')){$('askQ').value=v}},5000);
+  setTimeout(()=>{const b=$('askBox');if(b)b.scrollTop=b.scrollHeight},0);
+  return `<div class="card" style="max-width:820px;margin:0 auto;display:flex;flex-direction:column;height:calc(100vh - 110px)">
+   <h3 style="margin:0 0 4px">שאל על לקוח</h3><div class="muted" style="margin-bottom:10px">שואלים כמו בבוט בטלגרם: שם או ת"ז של לקוח ומה רוצים לדעת. התשובה מגיעה מהבוט של המשרד (Surense, מיילים).</div>
+   <div id="askBox" style="flex:1;overflow:auto;background:#f6f7f9;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px">
+   ${askRows.length?askRows.map(r=>`<div style="align-self:flex-start;max-width:80%;background:#2456c9;color:#fff;padding:8px 12px;border-radius:12px;white-space:pre-wrap">${esc(r.question)}<div style="font-size:11px;opacity:.75;margin-top:3px">${esc(pname(r.asked_by)||'')} · ${esc(fmtTime(r.created_at))}</div></div>
+     <div style="align-self:flex-end;max-width:80%;background:#fff;border:1px solid #e3e6ec;padding:8px 12px;border-radius:12px;white-space:pre-wrap">${r.status==='done'?esc(r.answer||''):'<span class="muted">⏳ ממתין לתשובה…</span>'}</div>`).join(''):'<div class="muted" style="margin:auto">עוד לא נשאלו שאלות</div>'}
+   </div>
+   <form id="askForm" style="display:flex;gap:8px;margin-top:10px"><textarea id="askQ" rows="2" placeholder="למשל: מה הפוליסות של ישראל ישראלי ת.ז. 123456789?" style="flex:1;resize:none"></textarea><button class="b p" type="submit" style="min-width:90px">שלח</button></form></div>`}
 // rates comparison page (copied from the artifact "השוואת תעריפי ביטוח"), shown inside the site
 function rates(){return `<iframe id="ratesFrame" src="/rates.html?v=1" title="תעריפונים" style="width:100%;height:calc(100vh - 90px);border:0;border-radius:12px;background:#fff"></iframe>`}
-function render(){if(!me)return;if(view==='rates'&&$('ratesFrame')){renderTabs();return}if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users,rates}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
+function render(){if(!me)return;if(view==='rates'&&$('ratesFrame')){renderTabs();return}if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users,rates,ask}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
 
 
 // ---------- browser phone (Voicenter WebRTC via opensips-js) ----------
@@ -594,6 +607,7 @@ document.addEventListener('submit',async e=>{
     if(ex){closeModal();toast('הלקוח כבר קיים במערכת – פותח את הכרטיס');openCard(p);return}
     const {error}=await sb.from('leads').insert({phone:p,name:$('nlN').value.trim()||null,notes:$('nlT').value.trim()||null,stage:'pool',surveyor_id:me.id,sent_to_dialer:true});
     if(error){fail(error);return}closeModal();toast('הלקוח נוצר');openCard(p);return}
+  if(e.target.id==='askForm'){e.preventDefault();const q=$('askQ').value.trim();if(!q)return;const {error}=await sb.from('ask').insert({question:q,asked_by:me.id,status:'new'});if(error){fail(error,'השליחה נכשלה');return}await loadAsk();render();return}
   if(e.target.id==='sform'){sQuery=$('sq').value.trim();const q=sQuery.replace(/[%,()]/g,'');const p=q.replace(/\D/g,'');let r=sb.from('leads').select(COLS).limit(50);r=p.length>=4?r.ilike('phone','%'+p+'%'):r.ilike('name','%'+q+'%');const {data:d,error}=await r;if(error){fail(error);return}sResults=d||[];render();const sq=$('sq');if(sq){sq.focus();sq.setSelectionRange(sq.value.length,sq.value.length)}}
 });
 document.addEventListener('click',async e=>{
@@ -692,3 +706,4 @@ document.addEventListener('input',e=>{if(e.target.id==='foneNum')foneNum=e.targe
   // search while typing (like ToChat): no need to press Enter
   if(e.target.id==='sq'){clearTimeout(window.__sqT);const v=e.target.value.trim(),d=v.replace(/\D/g,'');if(d.length>=4||(!d.length&&v.length>=2)){window.__sqT=setTimeout(()=>{const f=$('sform');if(f&&$('sq')&&$('sq').value.trim()===v){f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))}},500)}}});
 document.addEventListener('keydown',e=>{if(e.target.id==='foneNum'&&e.key==='Enter'){e.preventDefault();foneDial()}});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='askQ'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();const f=$('askForm');if(f)f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))}});
