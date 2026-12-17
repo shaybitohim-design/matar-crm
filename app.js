@@ -25,7 +25,7 @@ const fail=(e,msg)=>{console.error(e);toast(msg||'שגיאה: '+(e?.message||'')
 let me=null, people=[], view=null, cur=null, data={}, chan=null;
 const pname=id=>(people.find(p=>p.id===id)||{}).full_name||'';
 const sellers=()=>people.filter(p=>p.active&&(p.role==='seller'||p.also_seller));
-const tabsFor=r=>r==='surveyor'?[['survey','חייגן'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['survey','חייגן'],['seller','הלידים שלי']]:[['survey','חייגן'],['dist','חלוקה'],['seller','הלידים שלי'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']];
+const tabsFor=r=>(r==='surveyor'?[['survey','חייגן'],...(me&&me.also_seller?[['seller','הלידים שלי']]:[]),['lists','קמפיינים']]:r==='seller'?[['survey','חייגן'],['seller','הלידים שלי']]:[['survey','חייגן'],['dist','חלוקה'],['seller','הלידים שלי'],['lists','קמפיינים'],['mgr','ביצועים'],['users','משתמשים']]).concat([['rates','תעריפונים']]);
 
 // ---------- auth ----------
 function loginView(msg){
@@ -113,7 +113,7 @@ async function refresh(soft){
   try{data=await load(view)}catch(e){fail(e,'שגיאה בטעינה')}
   render();
 }
-const ICO={survey:'<path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/>',
+const ICO={rates:'<path d="M6 2h12a2 2 0 012 2v16a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2zm1 3v4h10V5H7zm0 7v2h2v-2H7zm4 0v2h2v-2h-2zm4 0v6h2v-6h-2zm-8 4v2h2v-2H7zm4 0v2h2v-2h-2z"/>',survey:'<path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/>',
  dist:'<path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/>',seller:'<path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z"/>',
  lists:'<path d="M3 10v4h3l5 4V6L6 10H3zm13.5 2A4.5 4.5 0 0014 8v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z"/>',
  mgr:'<path d="M5 9h3v11H5zm5.5-5h3v16h-3zM16 13h3v7h-3z"/>',users:'<path d="M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 00-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 001.7 1L11 21h4l.4-2.7a7.4 7.4 0 001.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z"/>'};
@@ -307,7 +307,9 @@ function users(){
   <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>גם מוכרן</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="also_seller" data-id="${p.id}" aria-label="גם מוכרן">${opt([['false','לא'],['true','כן']],String(!!p.also_seller))}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
 let skipKeep=false;
-function render(){if(!me)return;if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
+// rates comparison page (copied from the artifact "השוואת תעריפי ביטוח"), shown inside the site
+function rates(){return `<iframe id="ratesFrame" src="/rates.html?v=1" title="תעריפונים" style="width:100%;height:calc(100vh - 90px);border:0;border-radius:12px;background:#fff"></iframe>`}
+function render(){if(!me)return;if(view==='rates'&&$('ratesFrame')){renderTabs();return}if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users,rates}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
 
 
 // ---------- browser phone (Voicenter WebRTC via opensips-js) ----------
