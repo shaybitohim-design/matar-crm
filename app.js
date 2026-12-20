@@ -383,7 +383,7 @@ async function feedDialer(listId,quiet){if(!listId)return;
 // like ToChat: no new dialing while the surveyor is in a call or filling the card; the dialer goes on after she picks an outcome
 let dialPaused=false;
 function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
-function pauseDialer(){if(dialOn&&!dialPaused){dialPaused=true;dialCtl('stop')}}
+function pauseDialer(){} // stopping the Voicenter campaign mid-shift froze the dialer (20/12) – disabled until a safe way is found
 function resumeDialer(){if(dialOn&&dialPaused&&!phone.callId&&!cur){dialPaused=false;dialCtl('start');if(dialList)feedDialer(dialList,true)}}
 function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
@@ -626,7 +626,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
   if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;dialPaused=false;dialCtl('start');availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
-  if(t.id==='dialOff'){availStop();dialOn=false;dialPaused=false;dialCtl('stop');feedInfo=null;applyDND();render();return}
+  if(t.id==='dialOff'){availStop();dialOn=false;dialPaused=false;feedInfo=null;applyDND();render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
