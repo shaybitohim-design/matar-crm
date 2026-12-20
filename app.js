@@ -59,7 +59,7 @@ async function afterLogin(){
       if(cur&&cur.phone){const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',cur.phone).order('at').limit(100);if(cl&&cl.length!==(cur._calls||[]).length){cur._calls=cl;if(!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}}};
     tick();afterLogin.timer=setInterval(tick,60000);
     // keep Voicenter's queue topped up while the dialer is on, so the surveyor never has to restart it
-    setInterval(()=>{if(dialOn&&dialList)feedDialer(dialList,true)},180000)}
+    setInterval(()=>{if(dialOn&&dialList)feedDialer(dialList,true)},60000)}
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
 }
@@ -373,10 +373,10 @@ async function phoneConnect(u,p){
 // like ToChat: starting the dialer (or switching campaign) puts the next numbers of that campaign into Voicenter's dialer
 let feedInfo=null;
 async function feedDialer(listId,quiet){if(!listId)return;
-  if(quiet){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});const d=JSON.parse(c.voicenter).Data;if((d.TotalPendingCalls||0)>=20)return}catch(e){return}}if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
-  let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:50}});
+  if(quiet){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});const d=JSON.parse(c.voicenter).Data;if((d.TotalPendingCalls||0)>=60)return}catch(e){return}}if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
+  let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:100}});
   // the login token may have just expired (e.g. the tab was in the background): renew it and try once more before showing an error
-  if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:50}}))}catch(e){}}
+  if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:100}}))}catch(e){}}
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
   if(quiet){if(r.sent){feedInfo={sent:r.sent,msg:`נוספו לחייגן עוד ${r.sent} מספרים – החייגן ממשיך`};render()}return}
   feedInfo=r.sent?{sent:r.sent,msg:`נכנסו לחייגן ${r.sent} מספרים – החייגן מחייג`}:{sent:0,msg:'אין מספרים חדשים בקמפיין הזה – כל המספרים כבר נשלחו לחייגן. מספרים שלא ענו יחזרו לחייגן אוטומטית בזמן הניסיון החוזר שלהם. אפשר לבחור קמפיין אחר.'};render()}
