@@ -380,7 +380,12 @@ async function feedDialer(listId,quiet){if(!listId)return;
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
   if(quiet){if(r.sent){feedInfo={sent:r.sent,msg:`נוספו לחייגן עוד ${r.sent} מספרים – החייגן ממשיך`};render()}return}
   feedInfo=r.sent?{sent:r.sent,msg:`נכנסו לחייגן ${r.sent} מספרים – החייגן מחייג`}:{sent:0,msg:'אין מספרים חדשים בקמפיין הזה – כל המספרים כבר נשלחו לחייגן. מספרים שלא ענו יחזרו לחייגן אוטומטית בזמן הניסיון החוזר שלהם. אפשר לבחור קמפיין אחר.'};render()}
-function startCallUi(id,num){phone.callId=id;phone.ended=false;phone.start=Date.now();
+// like ToChat: no new dialing while the surveyor is in a call or filling the card; the dialer goes on after she picks an outcome
+let dialPaused=false;
+function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
+function pauseDialer(){if(dialOn&&!dialPaused){dialPaused=true;dialCtl('stop')}}
+function resumeDialer(){if(dialOn&&dialPaused&&!phone.callId&&!cur){dialPaused=false;dialCtl('start');if(dialList)feedDialer(dialList,true)}}
+function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
   if(view!=='survey'){render();return}
   if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}}
@@ -483,7 +488,7 @@ async function outcome(o){
   if(o==='go'){if(!pick){toast('בוחרים סטטוס: Follow Up, עסקה נסגרה, לא רלוונטי או לא ענה');return}o=pick}
   if(o==='vm'){await voicemail();return}
   if(o==='na'&&cur&&cur.id&&cur.stage==='cb'){await voicemail(true);return}
-  if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}cur=null;phone.ended=false;clearPhoneParam();render();return}
+  if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}cur=null;phone.ended=false;clearPhoneParam();render();resumeDialer();return}
   const f=readCard();
   if(o==='cb'&&!f.cb_date)f.cb_date=dLocal(new Date(Date.now()+864e5));
   const stage=o==='na'?(cur.stage&&!['pool','na'].includes(cur.stage)?cur.stage:'na'):o;
@@ -497,7 +502,7 @@ async function outcome(o){
   if(res.error){btns.forEach(b=>b.disabled=false);fail(res.error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:res.data.id,user_id:me.id,action:o,data:{to:to||undefined,notes:f.notes||undefined,cb_date:o==='cb'?f.cb_date:undefined,cb_time:o==='cb'?f.cb_time:undefined}}).then(()=>{});
   toast({hot:to?'הליד הועבר ל'+pname(to):'הליד הועבר לאיציק לחלוקה',cb:'נקבעה שיחה חוזרת',no:'סומן לא רלוונטי',na:'נשמר'}[o]);
-  cur=null;phone.ended=false;clearPhoneParam();await refresh();
+  cur=null;phone.ended=false;clearPhoneParam();resumeDialer();await refresh();
 }
 // voicemail answered: hang up and send the lead back to the dialer by the same retry rule as unanswered calls
 // (copied from ToChat: attempts 1-9 every 3 hours, 9-13 once a day, at most 3 a day, after 13 the lead is closed; dialing hours Sun-Thu 09:00-18:00)
@@ -518,7 +523,7 @@ function nextTryFU(now,n,id){
 async function voicemail(fuNa){
   const fu=fuNa||cur.stage==='cb';
   if(phone.callId){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){}}
-  if(!cur.id){cur=null;phone.ended=false;render();toast('נותק');return}
+  if(!cur.id){cur=null;phone.ended=false;render();toast('נותק');resumeDialer();return}
   const {data:l,error:e1}=await sb.from('leads').select('id,dial_attempts,dial_day,dial_day_n,calls').eq('id',cur.id).single();
   if(e1){fail(e1);return}
   const now=new Date(),day=dLocal(now),dn=(l.dial_day===day?(l.dial_day_n||0):0)+1,n=(l.dial_attempts||0)+1;
@@ -530,7 +535,7 @@ async function voicemail(fuNa){
   if(error){fail(error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:fuNa?'na':'vm',data:{fu:fu||undefined,attempt:n,next_try:row.next_try||undefined}}).then(()=>{});
   toast(n>=max?(fu?'Follow Up – ':'תא קולי – ')+max+' ניסיונות, הליד סומן "לא ענה"':(fuNa?'לא ענה – ':'תא קולי – ')+'הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
-  cur=null;phone.ended=false;clearPhoneParam();await refresh();
+  cur=null;phone.ended=false;clearPhoneParam();resumeDialer();await refresh();
 }
 function clearPhoneParam(){try{if(location.search)history.replaceState(null,'',location.pathname+'#'+view)}catch(e){}}
 
@@ -620,8 +625,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
-  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;applyDND();render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;dialPaused=false;dialCtl('start');availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
+  if(t.id==='dialOff'){availStop();dialOn=false;dialPaused=false;dialCtl('stop');feedInfo=null;applyDND();render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
