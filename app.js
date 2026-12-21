@@ -392,7 +392,7 @@ async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)retu
   }finally{pacing=false}}
 function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
 // a call reached her: calls that are still waiting in Voicenter are cancelled, so nobody else is dialled while she talks (their numbers come back to the list without losing an attempt)
-function pauseDialer(){if(dialOn)dialCtl('clear')}
+function pauseDialer(){} // cancelling waiting calls mid-shift stopped Voicenter from dialing (21/12) – the 7-call limit alone keeps new calls from going out while she talks
 // clearing the waiting calls can leave the Voicenter campaign stopped (21/12), so it is started again before new numbers go in
 async function resumeDialer(){if(!(dialOn&&dialList))return;try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList,true)}
 function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
@@ -635,7 +635,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;dialCtl('start');availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'clear'}});await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
   if(t.id==='dialOff'){availStop();dialOn=false;dialCtl('clear');feedInfo=null;applyDND();render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
