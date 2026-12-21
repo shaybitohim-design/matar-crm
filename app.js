@@ -393,7 +393,8 @@ async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)retu
 function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
 // a call reached her: calls that are still waiting in Voicenter are cancelled, so nobody else is dialled while she talks (their numbers come back to the list without losing an attempt)
 function pauseDialer(){if(dialOn)dialCtl('clear')}
-function resumeDialer(){if(dialOn&&dialList)setTimeout(()=>feedDialer(dialList,true),300)}
+// clearing the waiting calls can leave the Voicenter campaign stopped (21/12), so it is started again before new numbers go in
+async function resumeDialer(){if(!(dialOn&&dialList))return;try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList,true)}
 function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
   if(view!=='survey'){render();return}
