@@ -59,7 +59,7 @@ async function afterLogin(){
       if(cur&&cur.phone){const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',cur.phone).order('at').limit(100);if(cl&&cl.length!==(cur._calls||[]).length){cur._calls=cl;if(!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}}};
     tick();afterLogin.timer=setInterval(tick,60000);
     // keep Voicenter's queue topped up while the dialer is on, so the surveyor never has to restart it
-    setInterval(()=>{if(dialOn&&dialList)feedDialer(dialList,true)},60000)}
+    setInterval(()=>{if(dialOn&&dialList)feedDialer(dialList,true)},4000)}
   const ph=new URLSearchParams(location.search).get('phone');
   if(ph&&me.role!=='seller'){view='survey';await openCard(ph)}else await go(view);
 }
@@ -372,19 +372,28 @@ async function phoneConnect(u,p){
 }
 // like ToChat: starting the dialer (or switching campaign) puts the next numbers of that campaign into Voicenter's dialer
 let feedInfo=null;
-async function feedDialer(listId,quiet){if(!listId)return;
-  if(quiet){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});const d=JSON.parse(c.voicenter).Data;if((d.TotalPendingCalls||0)>=60)return}catch(e){return}}if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
-  let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:100}});
+// like ToChat: the dialer only calls while the surveyor is free – at most PACE calls waiting in Voicenter, none while she is in a call or filling the card
+const PACE=7;let pacing=false;
+async function vcPending(){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});return JSON.parse(c.voicenter).Data.TotalPendingCalls||0}catch(e){return null}}
+const busy=()=>!!(phone.callId||phone.ringId||cur);
+async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)return;pacing=true;
+  try{
+  const pend=await vcPending();if(pend===null){if(!quiet){feedInfo={sent:0,msg:'לא הצלחתי לבדוק את החייגן – מנסה שוב'};render()}return}
+  // numbers sent in the last 90 seconds that have no result yet are still ringing – count them too, so we never have more than PACE calls out at once
+  let fly=0;try{const {count}=await sb.from('leads').select('id',{count:'exact',head:true}).eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-90e3).toISOString());fly=count||0}catch(e){}
+  const need=PACE-Math.max(pend,fly);if(need<=0||busy())return;
+  if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
+  let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}});
   // the login token may have just expired (e.g. the tab was in the background): renew it and try once more before showing an error
-  if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:100}}))}catch(e){}}
+  if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}}))}catch(e){}}
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
-  if(quiet){if(r.sent){feedInfo={sent:r.sent,msg:`נוספו לחייגן עוד ${r.sent} מספרים – החייגן ממשיך`};render()}return}
-  feedInfo=r.sent?{sent:r.sent,msg:`נכנסו לחייגן ${r.sent} מספרים – החייגן מחייג`}:{sent:0,msg:'אין מספרים חדשים בקמפיין הזה – כל המספרים כבר נשלחו לחייגן. מספרים שלא ענו יחזרו לחייגן אוטומטית בזמן הניסיון החוזר שלהם. אפשר לבחור קמפיין אחר.'};render()}
-// like ToChat: no new dialing while the surveyor is in a call or filling the card; the dialer goes on after she picks an outcome
-let dialPaused=false;
+  if(r.sent){if(!quiet||feedInfo?.sent===0){feedInfo={sent:r.sent,msg:'החייגן מחייג'};render()}return}
+  if(pend===0){feedInfo={sent:0,msg:'אין כרגע מספרים לחיוג בקמפיין הזה. מספרים שלא ענו יחזרו לחייגן אוטומטית בזמן הניסיון החוזר שלהם. אפשר לבחור קמפיין אחר.'};render()}
+  }finally{pacing=false}}
 function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
-function pauseDialer(){} // stopping the Voicenter campaign mid-shift froze the dialer (20/12) – disabled until a safe way is found
-function resumeDialer(){if(dialOn&&dialPaused&&!phone.callId&&!cur){dialPaused=false;dialCtl('start');if(dialList)feedDialer(dialList,true)}}
+// a call reached her: calls that are still waiting in Voicenter are cancelled, so nobody else is dialled while she talks (their numbers come back to the list without losing an attempt)
+function pauseDialer(){if(dialOn)dialCtl('clear')}
+function resumeDialer(){if(dialOn&&dialList)setTimeout(()=>feedDialer(dialList,true),300)}
 function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
   if(view!=='survey'){render();return}
@@ -625,8 +634,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;dialPaused=false;dialCtl('start');availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
-  if(t.id==='dialOff'){availStop();dialOn=false;dialPaused=false;feedInfo=null;applyDND();render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;dialCtl('start');availSec.from=Date.now();applyDND();render();feedDialer(dialList);return}
+  if(t.id==='dialOff'){availStop();dialOn=false;dialCtl('clear');feedInfo=null;applyDND();render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
