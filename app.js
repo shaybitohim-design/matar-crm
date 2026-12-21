@@ -635,8 +635,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'clear'}});await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
-  if(t.id==='dialOff'){availStop();dialOn=false;dialCtl('clear');feedInfo=null;applyDND();render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
+  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;applyDND();render();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
