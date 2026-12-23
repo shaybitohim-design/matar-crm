@@ -142,7 +142,7 @@ function survey(){
   const bar=dialOn
     ?`<div class="t2-bar on"><span>📞 זמינה – ממתינה לשיחה</span><button id="dialOff" class="t2-barbtn" aria-label="הפסקת החייגן">❚❚</button></div>`
     :`<button class="t2-bar" id="dialOn" ${dialList&&phone.state==='ready'?'':'data-need="1"'}><span>📞 הפעלת חייגן אוטומטי</span><span class="t2-barbtn">▶</span></button>`;
-  const setup=`<div class="t2-setup"><div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:''}</div>
+  const setup=`<div class="t2-setup"><div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>
     <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select></div>`;
   const tabs=`<div class="t2-tabs"><button data-st="mine" aria-selected="${sTab==='mine'}">${cur?'<i class="t2-ok">✓</i> ':''}בטיפולי</button><button data-st="cb" aria-selected="${sTab==='cb'}">שיחות מעקב</button><button data-st="search" aria-selected="${sTab==='search'}">חיפוש</button></div>`;
   const item=l=>{if(l._k==='sel'||l._k==='hot'){const late=l._d&&(l._d<today()||(l._d===today()&&(l._t||'')<now));
@@ -179,7 +179,7 @@ function survey(){
     <p class="mute">כשלקוח עונה, הכרטיס שלו ייפתח כאן.</p>
     <button class="t2-stbtn" id="dialOff" style="background:#fc4929;padding:0 24px">⏸ הפסקת החייגן</button></div>`
     :`<div class="t2-start"><div class="t2-sth">הפעלת חייגן אוטומטי</div><div class="t2-stb">
-      <div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:''}</div>
+      <div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>
       <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
       <button class="t2-stbtn" id="dialOn" ${dialList&&phone.state==='ready'?'':'data-need="1"'}>הפעלת חייגן אוטומטי</button></div></div>`}
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
@@ -452,7 +452,7 @@ function fone(){let d=$('fone');if(!me){if(d)d.remove();return}
   if(!d){d=document.createElement('div');d.id='fone';document.body.appendChild(d)}
   const keep=document.activeElement&&document.activeElement.id==='foneNum';
   const inCall=!!phone.callId;
-  const st=`<div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור</button>`:''}</div>`;
+  const st=`<div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>`;
   const keys=['1','2','3','4','5','6','7','8','9','*','0','#'].map(k=>`<button type="button" data-key="${k}">${k}</button>`).join('');
   d.innerHTML=`<button id="foneTgl" class="fone-tgl${inCall?' on':''}" aria-expanded="${foneOpen}" aria-label="טלפון">📞${inCall?' <span id="foneT" dir="ltr">'+fmtDur()+'</span>':''}</button>
   ${foneOpen||inCall?`<div class="fone-pan">${st}
@@ -637,6 +637,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
   if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
   if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;applyDND();render();return}
+  if(t.id==='phoneSwitch'){phoneDialog();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
     <form id="nlForm"><label for="nlP">טלפון</label><input id="nlP" inputmode="tel" required placeholder="050-0000000"><label for="nlN">שם</label><input id="nlN"><label for="nlT">הערות</label><textarea id="nlT" rows="3"></textarea>
