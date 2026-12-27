@@ -399,7 +399,11 @@ function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;pho
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
   if(view!=='survey'){render();return}
   if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}}
-function answer(id){return Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).catch(e=>{console.error(e);toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
+// every answer attempt is logged (sip_answer) so a failed auto-answer can be seen afterwards
+async function plog(action,data,num){try{const p=normPhone(num||phone.num||'');if(!p)return;const {data:l}=await sb.from('leads').select('id').eq('phone',p).maybeSingle();if(!l)return;
+  await sb.from('lead_events').insert({lead_id:l.id,user_id:me&&me.id,action,data:Object.assign({dialOn,dialList,view,cur:!!cur},data||{})})}catch(e){}}
+function answer(id,num){phone.num=num;const t0=Date.now();try{ringCtx&&ringCtx.state==='suspended'&&ringCtx.resume()}catch(e){}
+  return Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).then(r=>{plog('sip_answer',{ok:true,ms:Date.now()-t0})},e=>{console.error(e);plog('sip_answer',{ok:false,err:String(e&&(e.name||e.message)||e).slice(0,300)});toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
 let ringCtx=null,ringTimer=null;
 function ringStart(name,num,id){ringStop();const d=document.createElement('div');d.id='ringBox';
   d.style.cssText='position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#1f4e78;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:17px';
@@ -419,7 +423,7 @@ async function leadModal(id){
   const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',l.phone).order('at').limit(100);
   const {data:li}=l.list_id?await sb.from('lists').select('name').eq('id',l.list_id).maybeSingle():{data:null};
   const spk=x=>({Speaker0:'נציג/ה',Speaker1:'לקוח/ה'}[x]||x||'');
-  const items=[...(ev||[]).filter(e=>e.action!=='sip_invite').map(e=>({at:e.at,html:`<b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id))}</span>${(e.data?.text||e.data?.notes)?`<div class="t2-bub">${esc(e.data.text||e.data.notes)}</div>`:''}`})),
+  const items=[...(ev||[]).filter(e=>!/^sip_/.test(e.action)).map(e=>({at:e.at,html:`<b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id))}</span>${(e.data?.text||e.data?.notes)?`<div class="t2-bub">${esc(e.data.text||e.data.notes)}</div>`:''}`})),
     ...(cl||[]).map(c=>{const ans=/ANSWER/i.test(c.status||'');const tr=Array.isArray(c.transcript)?c.transcript.map(t=>`<div><b>${esc(spk(String(t.speaker??'')))}:</b> ${esc(t.text||'')}</div>`).join(''):'';
       return {at:c.at,html:`<b>📞 ${ans?'שיחה':'שיחה שלא נענתה'}</b>${ans?` · ${Math.floor((c.duration||0)/60)}:${pad((c.duration||0)%60)} דק'`:''}${c.rep||c.extension?` · <span class="mute">${esc(c.rep||c.extension)}</span>`:''}
       ${c.record_url&&ans?`<div><a class="t2-rec" href="${esc(c.record_url)}" target="_blank" rel="noopener">▶ השמעת ההקלטה</a></div>`:''}${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr" open><summary>תמלול השיחה</summary>${tr}</details>`:''}`}})].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
@@ -434,14 +438,14 @@ function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
-    phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();return}
+    plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();return}
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
     phone.ringId=id;logInvite(c,num);
     // a customer the dialer called while the surveyor is in dialer mode goes straight in (like ToChat); any other incoming call rings with answer / decline
     (async()=>{const auto=dialOn&&!cur;if(phone.ringId!==id)return; // like ToChat: while the dialer is on and no card is open the call goes straight in; otherwise it rings with answer / decline
-      if(auto){phone.ringId=null;answer(id);startCallUi(id,num);return}
+      if(auto){phone.ringId=null;answer(id,num);startCallUi(id,num);return}
       let name='';try{const p=normPhone(num);if(p){const {data}=await sb.from('leads').select('name').eq('phone',p).maybeSingle();name=data?.name||''}}catch(e){}
       if(phone.ringId===id)ringStart(name,num,id)})();
   }
@@ -647,7 +651,7 @@ document.addEventListener('click',async e=>{
     const {error}=await sb.from('leads').update({stage:'seller',seller_id:to,status:'חדש',assigned_at:new Date().toISOString()}).eq('id',cur.id);
     if(error){t.disabled=false;fail(error);return}sb.from('lead_events').insert({lead_id:cur.id,user_id:me.id,action:'assign',data:{notes:'הועבר ל'+pname(to)}}).then(()=>{});
     toast('הליד הועבר ל'+pname(to));cur=null;go('dist');return}
-  if(t.id==='ringAns'){const d=$('ringBox');const id=d.dataset.id,num=d.dataset.num;ringStop();answer(id);startCallUi(id,num);return}
+  if(t.id==='ringAns'){const d=$('ringBox');const id=d.dataset.id,num=d.dataset.num;ringStop();answer(id,num);startCallUi(id,num);return}
   if(t.id==='ringRej'){const d=$('ringBox');const id=d.dataset.id;ringStop();try{phone.ua.audio.terminateCall(id)}catch(e){}return}
   if(t.id==='foneTgl'){foneOpen=!foneOpen;fone();if(foneOpen)$('foneNum')?.focus();return}
   if(t.dataset.key){const k=t.dataset.key;if(phone.callId){try{phone.ua.audio.sendDTMF?phone.ua.audio.sendDTMF(phone.callId,k):null}catch(e){}return}foneNum+=k;fone();return}
