@@ -389,7 +389,8 @@ async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)retu
   const pend=await vcPending();if(pend===null){if(!quiet){feedInfo={sent:0,msg:'לא הצלחתי לבדוק את החייגן – מנסה שוב'};render()}return}
   // numbers sent in the last 90 seconds that have no result yet are still ringing – count them too, so we never have more than PACE calls out at once
   let fly=0;try{const {count}=await sb.from('leads').select('id',{count:'exact',head:true}).eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-40e3).toISOString());fly=count||0}catch(e){}
-  const need=PACE-Math.max(pend,fly);if(need<=0||busy())return;
+  // 27/12: Voicenter itself dials at most its 'parallel calls' setting; we only keep PACE numbers waiting there so it never runs dry between calls
+  const need=PACE-pend;if(need<=0||busy())return;
   if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
   let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}});
   // the login token may have just expired (e.g. the tab was in the background): renew it and try once more before showing an error
