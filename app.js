@@ -378,7 +378,7 @@ async function phoneConnect(u,p){
 // like ToChat: starting the dialer (or switching campaign) puts the next numbers of that campaign into Voicenter's dialer
 let feedInfo=null;
 // like ToChat: the dialer only calls while the surveyor is free – at most PACE calls waiting in Voicenter, none while she is in a call or filling the card
-const PACE=2;let pacing=false;
+const PACE=1;let pacing=false;
 async function vcPending(){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});return JSON.parse(c.voicenter).Data.TotalPendingCalls||0}catch(e){return null}}
 const busy=()=>!!(phone.callId||phone.ringId||cur);
 async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)return;pacing=true;
