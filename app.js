@@ -345,7 +345,9 @@ function phoneDialog(msg){
 let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
 window.addEventListener('pagehide',()=>{availStop();try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
 // calls from the dialer queue reach only someone who pressed "start dialer" (like ToChat): otherwise the phone is on do-not-disturb and the queue passes the customer to the next free surveyor
-function applyDND(){try{phone.ua&&phone.ua.audio.setDND(!dialOn)}catch(e){}}
+// 27/12: do-not-disturb answered every queue call with 'busy' when ANY open tab on the same extension had the dialer off,
+// so Voicenter saw the surveyor as busy and marked all dialer calls 'busy'. It is never used now – a tab without the dialer just rings with answer / decline.
+function applyDND(){try{phone.ua&&phone.ua.audio.setDND(false)}catch(e){}}
 async function phoneConnect(u,p){
   phone.state='connecting';render();
   try{
