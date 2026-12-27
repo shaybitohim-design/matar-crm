@@ -54,7 +54,7 @@ async function afterLogin(){
   const tabs=tabsFor(me.role);
   const hv=(location.hash||'').slice(1);view=tabs.some(t=>t[0]===hv)?hv:tabs[0][0];
   $('who').innerHTML=`<span>${esc(me.full_name)} · ${esc(ROLE[me.role])}</span><button id="chpw">החלפת סיסמה</button><button id="logout">יציאה</button>`;
-  if(me.role!=='seller')listen();{const sv=sipSaved();if(me.role!=='admin'&&sv&&sv.p&&phone.state==='off')phoneConnect(sv.u,sv.p)}
+  if(me.role!=='seller')listen();/* 27/12: the phone connects only when the dialer is started (or for a manual call), never just by logging in */
   if(!afterLogin.timer){const tick=async()=>{if(me.role!=='seller'){await loadTalk();if(view==='survey'&&!cur&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}const had=data_spam&&data_spam.tot>=30&&data_spam.rate<35;await spamCheck();const low=data_spam&&data_spam.tot>=30&&data_spam.rate<35;if(low!==had&&!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render();
       if(cur&&cur.phone){const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',cur.phone).order('at').limit(100);if(cl&&cl.length!==(cur._calls||[]).length){cur._calls=cl;if(!(app.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))render()}}};
     tick();afterLogin.timer=setInterval(tick,60000);
@@ -141,7 +141,7 @@ function survey(){
   // ----- right panel -----
   const bar=dialOn
     ?`<div class="t2-bar on"><span>📞 זמינה – ממתינה לשיחה</span><button id="dialOff" class="t2-barbtn" aria-label="הפסקת החייגן">❚❚</button></div>`
-    :`<button class="t2-bar" id="dialOn" ${dialList&&phone.state==='ready'?'':'data-need="1"'}><span>📞 הפעלת חייגן אוטומטי</span><span class="t2-barbtn">▶</span></button>`;
+    :`<button class="t2-bar" id="dialOn" ${dialList?'':'data-need="1"'}><span>📞 הפעלת חייגן אוטומטי</span><span class="t2-barbtn">▶</span></button>`;
   const setup=`<div class="t2-setup"><div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>
     <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select></div>`;
   const tabs=`<div class="t2-tabs"><button data-st="mine" aria-selected="${sTab==='mine'}">${cur?'<i class="t2-ok">✓</i> ':''}בטיפולי</button><button data-st="cb" aria-selected="${sTab==='cb'}">שיחות מעקב</button><button data-st="search" aria-selected="${sTab==='search'}">חיפוש</button></div>`;
@@ -181,7 +181,7 @@ function survey(){
     :`<div class="t2-start"><div class="t2-sth">הפעלת חייגן אוטומטי</div><div class="t2-stb">
       <div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>
       <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
-      <button class="t2-stbtn" id="dialOn" ${dialList&&phone.state==='ready'?'':'data-need="1"'}>הפעלת חייגן אוטומטי</button></div></div>`}
+      <button class="t2-stbtn" id="dialOn" ${dialList?'':'data-need="1"'}>הפעלת חייגן אוטומטי</button></div></div>`}
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
     const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const lastCall=(l._calls||[]).filter(c=>Array.isArray(c.transcript)&&c.transcript.length).slice(-1)[0];
@@ -347,6 +347,9 @@ window.addEventListener('pagehide',()=>{availStop();try{phone.ua&&phone.ua.stop&
 // calls from the dialer queue reach only someone who pressed "start dialer" (like ToChat): otherwise the phone is on do-not-disturb and the queue passes the customer to the next free surveyor
 // 27/12: do-not-disturb answered every queue call with 'busy' when ANY open tab on the same extension had the dialer off,
 // so Voicenter saw the surveyor as busy and marked all dialer calls 'busy'. It is never used now – a tab without the dialer just rings with answer / decline.
+// the phone is connected only while the dialer is on, so only surveyors who pressed "start dialer" get queue calls
+function phoneStop(){const ua=phone.ua;phone.ua=null;try{ua&&ua.stop&&ua.stop()}catch(e){}phone.state='off';render()}
+function waitReady(ms){return new Promise(ok=>{const t0=Date.now();const iv=setInterval(()=>{if(phone.state==='ready'){clearInterval(iv);ok(true)}else if(Date.now()-t0>ms||phone.state==='error'){clearInterval(iv);ok(false)}},250)})}
 function applyDND(){try{phone.ua&&phone.ua.audio.setDND(false)}catch(e){}}
 async function phoneConnect(u,p){
   phone.state='connecting';render();
@@ -440,7 +443,7 @@ function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
-    plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();return}
+    plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
@@ -468,7 +471,7 @@ function fone(){let d=$('fone');if(!me){if(d)d.remove();return}
 const fmtDur=()=>{const s=phone.start?Math.floor((Date.now()-phone.start)/1000):0;return pad(Math.floor(s/60))+':'+pad(s%60)};
 setInterval(()=>{if(phone.callId){const t=$('foneT');if(t)t.textContent=fmtDur()}},1000);
 function foneDial(){const raw=(foneNum||'').replace(/[^\d*#+]/g,'');let n=raw.startsWith('+972')?'0'+raw.slice(4):raw;
-  if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}
+  if(phone.state!=='ready'){const sv=sipSaved();if(!sv||!sv.p){phoneDialog();return}toast('מחבר את הטלפון…');(async()=>{if(phone.state!=='connecting')phoneConnect(sv.u,sv.p);if(await waitReady(15000))foneDial()})();return}
   if(n.length<3){toast('מקלידים מספר');return}
   if(phone.callId){toast('כבר יש שיחה פעילה');return}
   try{phone.ua.audio.initCall(n,false);toast('מחייג ל-'+n+'…')}catch(e){fail(e,'החיוג נכשל');return}
@@ -640,9 +643,9 @@ document.addEventListener('click',async e=>{
   if(t.dataset.lt){lTab=t.dataset.lt;render();return}
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
-  if(t.id==='dialOn'&&t.dataset.need){toast(phone.state!=='ready'?'קודם מחברים את הטלפון':'בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){toast('קודם מחברים את הטלפון');return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
-  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;applyDND();render();return}
+  if(t.id==='dialOn'&&t.dataset.need){toast('בוחרים קמפיין');return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){const sv=sipSaved();if(!sv||!sv.p){phoneDialog();return}toast('מחבר את הטלפון…');(async()=>{if(phone.state!=='connecting')phoneConnect(sv.u,sv.p);if(await waitReady(15000)){const b=$('dialOn');if(b)b.click()}else toast('לא הצלחתי לחבר את הטלפון')})();return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
+  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;if(phone.callId)phone.stopAfter=true;else phoneStop();render();return}
   if(t.id==='phoneSwitch'){phoneDialog();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
