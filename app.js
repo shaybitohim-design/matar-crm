@@ -383,12 +383,12 @@ async function vcPending(){try{const {data:c}=await sb.functions.invoke('dialer'
 const busy=()=>!!(phone.callId||phone.ringId||cur);
 // shows the surveyor which numbers the dialer is calling right now (sent in the last 90 seconds)
 const answeredNums=new Set();
-async function dialingNow(listId){try{const {data}=await sb.from('leads').select('name,phone').eq('list_id',+listId).eq('stage','pool').eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-90e3).toISOString()).order('sent_at',{ascending:false}).limit(3);const d2=(data||[]).filter(l=>!answeredNums.has(normPhone(l.phone)));if(!d2.length)return '';return 'מחייג עכשיו ל: '+d2.map(l=>(l.name?l.name+' ':'')+showPhone(l.phone)).join(' · ')}catch(e){return ''}}
+async function dialingNow(listId){try{const {data}=await sb.from('leads').select('name,phone').eq('list_id',+listId).eq('stage','pool').eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-40e3).toISOString()).order('sent_at',{ascending:false}).limit(3);const d2=(data||[]).filter(l=>!answeredNums.has(normPhone(l.phone)));if(!d2.length)return '';return 'מחייג עכשיו ל: '+d2.map(l=>(l.name?l.name+' ':'')+showPhone(l.phone)).join(' · ')}catch(e){return ''}}
 async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)return;pacing=true;
   try{
   const pend=await vcPending();if(pend===null){if(!quiet){feedInfo={sent:0,msg:'לא הצלחתי לבדוק את החייגן – מנסה שוב'};render()}return}
   // numbers sent in the last 90 seconds that have no result yet are still ringing – count them too, so we never have more than PACE calls out at once
-  let fly=0;try{const {count}=await sb.from('leads').select('id',{count:'exact',head:true}).eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-90e3).toISOString());fly=count||0}catch(e){}
+  let fly=0;try{const {count}=await sb.from('leads').select('id',{count:'exact',head:true}).eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-40e3).toISOString());fly=count||0}catch(e){}
   const need=PACE-Math.max(pend,fly);if(need<=0||busy())return;
   if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
   let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}});
