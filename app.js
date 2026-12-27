@@ -393,6 +393,7 @@ async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)retu
   if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}}))}catch(e){}}
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
   if(r.sent){if(!quiet||feedInfo?.sent===0){feedInfo={sent:r.sent,msg:'החייגן מחייג'};render()}return}
+  if(fly>0){if(!feedInfo||feedInfo.sent===0){feedInfo={sent:fly,msg:'החייגן מחייג – מחכים שמישהו יענה'};render()}return}
   if(pend===0){feedInfo={sent:0,msg:'אין כרגע מספרים לחיוג בקמפיין הזה. מספרים שלא ענו יחזרו לחייגן אוטומטית בזמן הניסיון החוזר שלהם. אפשר לבחור קמפיין אחר.'};render()}
   }finally{pacing=false}}
 function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
