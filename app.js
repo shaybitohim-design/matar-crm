@@ -381,6 +381,8 @@ let feedInfo=null;
 const PACE=1;let pacing=false;
 async function vcPending(){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});return JSON.parse(c.voicenter).Data.TotalPendingCalls||0}catch(e){return null}}
 const busy=()=>!!(phone.callId||phone.ringId||cur);
+// shows the surveyor which numbers the dialer is calling right now (sent in the last 90 seconds)
+async function dialingNow(listId){try{const {data}=await sb.from('leads').select('name,phone').eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-90e3).toISOString()).order('sent_at',{ascending:false}).limit(3);if(!data||!data.length)return '';return 'מחייג עכשיו ל: '+data.map(l=>(l.name?l.name+' ':'')+showPhone(l.phone)).join(' · ')}catch(e){return ''}}
 async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)return;pacing=true;
   try{
   const pend=await vcPending();if(pend===null){if(!quiet){feedInfo={sent:0,msg:'לא הצלחתי לבדוק את החייגן – מנסה שוב'};render()}return}
@@ -392,8 +394,8 @@ async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)retu
   // the login token may have just expired (e.g. the tab was in the background): renew it and try once more before showing an error
   if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}}))}catch(e){}}
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
-  if(r.sent){if(!quiet||feedInfo?.sent===0){feedInfo={sent:r.sent,msg:'החייגן מחייג'};render()}return}
-  if(fly>0){if(!feedInfo||feedInfo.sent===0){feedInfo={sent:fly,msg:'החייגן מחייג – מחכים שמישהו יענה'};render()}return}
+  if(r.sent){const w=await dialingNow(listId);feedInfo={sent:r.sent,msg:w||'החייגן מחייג'};render();return}
+  if(fly>0){const w=await dialingNow(listId);const m=w||'החייגן מחייג – מחכים שמישהו יענה';if(!feedInfo||feedInfo.msg!==m){feedInfo={sent:fly,msg:m};render()}return}
   if(pend===0){feedInfo={sent:0,msg:'אין כרגע מספרים לחיוג בקמפיין הזה. מספרים שלא ענו יחזרו לחייגן אוטומטית בזמן הניסיון החוזר שלהם. אפשר לבחור קמפיין אחר.'};render()}
   }finally{pacing=false}}
 function dialCtl(a){try{sb.functions.invoke('dialer',{body:{action:a}}).catch(()=>{})}catch(e){}}
