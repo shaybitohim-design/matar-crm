@@ -382,7 +382,8 @@ const PACE=1;let pacing=false;
 async function vcPending(){try{const {data:c}=await sb.functions.invoke('dialer',{body:{action:'check'}});return JSON.parse(c.voicenter).Data.TotalPendingCalls||0}catch(e){return null}}
 const busy=()=>!!(phone.callId||phone.ringId||cur);
 // shows the surveyor which numbers the dialer is calling right now (sent in the last 90 seconds)
-async function dialingNow(listId){try{const {data}=await sb.from('leads').select('name,phone').eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-90e3).toISOString()).order('sent_at',{ascending:false}).limit(3);if(!data||!data.length)return '';return 'מחייג עכשיו ל: '+data.map(l=>(l.name?l.name+' ':'')+showPhone(l.phone)).join(' · ')}catch(e){return ''}}
+const answeredNums=new Set();
+async function dialingNow(listId){try{const {data}=await sb.from('leads').select('name,phone').eq('list_id',+listId).eq('stage','pool').eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-90e3).toISOString()).order('sent_at',{ascending:false}).limit(3);const d2=(data||[]).filter(l=>!answeredNums.has(normPhone(l.phone)));if(!d2.length)return '';return 'מחייג עכשיו ל: '+d2.map(l=>(l.name?l.name+' ':'')+showPhone(l.phone)).join(' · ')}catch(e){return ''}}
 async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)return;pacing=true;
   try{
   const pend=await vcPending();if(pend===null){if(!quiet){feedInfo={sent:0,msg:'לא הצלחתי לבדוק את החייגן – מנסה שוב'};render()}return}
@@ -410,7 +411,7 @@ function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;pho
 // every answer attempt is logged (sip_answer) so a failed auto-answer can be seen afterwards
 async function plog(action,data,num){try{const p=normPhone(num||phone.num||'');if(!p)return;const {data:l}=await sb.from('leads').select('id').eq('phone',p).maybeSingle();if(!l)return;
   await sb.from('lead_events').insert({lead_id:l.id,user_id:me&&me.id,action,data:Object.assign({dialOn,dialList,view,cur:!!cur},data||{})})}catch(e){}}
-function answer(id,num){phone.num=num;const t0=Date.now();try{ringCtx&&ringCtx.state==='suspended'&&ringCtx.resume()}catch(e){}
+function answer(id,num){phone.num=num;try{answeredNums.add(normPhone(num))}catch(e){}const t0=Date.now();try{ringCtx&&ringCtx.state==='suspended'&&ringCtx.resume()}catch(e){}
   return Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).then(r=>{plog('sip_answer',{ok:true,ms:Date.now()-t0})},e=>{console.error(e);plog('sip_answer',{ok:false,err:String(e&&(e.name||e.message)||e).slice(0,300)});toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
 let ringCtx=null,ringTimer=null;
 function ringStart(name,num,id){ringStop();const d=document.createElement('div');d.id='ringBox';
