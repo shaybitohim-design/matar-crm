@@ -304,7 +304,7 @@ function users(){
   <label><span><input type="checkbox" id="nu_also"> גם מוכרן (מקבל לידים)</span></label>
   <label>סיסמה (לפחות 6 תווים)<input id="nu_pw" type="text" autocomplete="new-password" dir="ltr" required minlength="6"></label>
   <button class="b p" id="nuBtn">פתיחת משתמש</button></form></div>
-  <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>גם מוכרן</th><th>פעיל</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="also_seller" data-id="${p.id}" aria-label="גם מוכרן">${opt([['false','לא'],['true','כן']],String(!!p.also_seller))}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td></tr>`).join('')}</tbody></table></div>`;
+  <div class="card"><h2>משתמשים (${people.length})</h2><table class="stack"><thead><tr><th>שם</th><th>תפקיד</th><th>גם מוכרן</th><th>פעיל</th><th>סיסמה</th></tr></thead><tbody>${people.map(p=>`<tr><td><input data-u="full_name" data-id="${p.id}" value="${esc(p.full_name)}" aria-label="שם"></td><td><select data-u="role" data-id="${p.id}" aria-label="תפקיד" ${p.id===me.id?'disabled':''}>${opt(Object.entries(ROLE),p.role)}</select></td><td><select data-u="also_seller" data-id="${p.id}" aria-label="גם מוכרן">${opt([['false','לא'],['true','כן']],String(!!p.also_seller))}</select></td><td><select data-u="active" data-id="${p.id}" aria-label="פעיל" ${p.id===me.id?'disabled':''}>${opt([['true','פעיל'],['false','חסום']],String(p.active))}</select></td><td><button class="b" type="button" data-pw="${p.id}" data-pwn="${esc(p.full_name)}">החלפת סיסמה</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 let skipKeep=false;
 // "שאל": questions about clients, answered by the office bot (Zapier) through the ask table
@@ -413,8 +413,11 @@ function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;pho
 async function plog(action,data,num){try{const p=normPhone(num||phone.num||'');if(!p)return;const {data:l}=await sb.from('leads').select('id').eq('phone',p).maybeSingle();if(!l)return;
   await sb.from('lead_events').insert({lead_id:l.id,user_id:me&&me.id,action,data:Object.assign({dialOn,dialList,view,cur:!!cur},data||{})})}catch(e){}}
 function answer(id,num){phone.num=num;try{answeredNums.add(normPhone(num))}catch(e){}const t0=Date.now();try{ringCtx&&ringCtx.state==='suspended'&&ringCtx.resume()}catch(e){}
-  return Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).then(r=>{plog('sip_answer',{ok:true,ms:Date.now()-t0})},e=>{console.error(e);plog('sip_answer',{ok:false,err:String(e&&(e.name||e.message)||e).slice(0,300)});toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
+  return Promise.resolve().then(()=>phone.ua.audio.answerCall(id)).then(r=>{tick('start');plog('sip_answer',{ok:true,ms:Date.now()-t0})},e=>{console.error(e);plog('sip_answer',{ok:false,err:String(e&&(e.name||e.message)||e).slice(0,300)});toast('המענה לשיחה נכשל: '+(e&&(e.name||e.message)||e))})}
 let ringCtx=null,ringTimer=null;
+// 29/12: short beeps for the surveyor – a high double 'ti-ti' when a customer is connected, a low tone when the call ends
+function tick(kind){try{ringCtx=ringCtx||new (window.AudioContext||window.webkitAudioContext)();if(ringCtx.state==='suspended')ringCtx.resume();const seq=kind==='end'?[[440,0,.25]]:[[1200,0,.09],[1200,.15,.09]];for(const [f,at,d] of seq){const o=ringCtx.createOscillator(),g=ringCtx.createGain();o.frequency.value=f;g.gain.value=.12;o.connect(g);g.connect(ringCtx.destination);const t0=ringCtx.currentTime+at;o.start(t0);o.stop(t0+d)}}catch(e){}}
+
 function ringStart(name,num,id){ringStop();const d=document.createElement('div');d.id='ringBox';
   d.style.cssText='position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#1f4e78;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:17px';
   d.innerHTML=`<span>📞 שיחה נכנסת: <b>${esc(name||showPhone(num)||'מספר חסוי')}</b>${name?` <span dir="ltr">${esc(showPhone(num))}</span>`:''}</span><button class="b p" id="ringAns" style="background:#1d9e5a;color:#fff">ענה</button><button class="b h" id="ringRej">דחה</button>`;
@@ -448,7 +451,7 @@ function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
-    plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
+    tick('end');plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
@@ -608,6 +611,10 @@ async function saveList(){
 // ---------- events ----------
 document.addEventListener('submit',async e=>{
   e.preventDefault();
+  if(e.target.id==='pwSetForm'){const b=$('pwSetBtn');b.disabled=true;const id=e.target.dataset.id,pw=$('pwSetVal').value;
+    const {data:r,error}=await sb.functions.invoke('users',{body:{action:'set_password',id,password:pw}});b.disabled=false;
+    if(error||!r?.ok){let m=r?.error;try{m=m||(await error.context.json()).error}catch{}toast('הסיסמה לא שונתה: '+(m||'שגיאה'));return}
+    $('modal').classList.remove('show');toast('הסיסמה שונתה');return}
   if(e.target.id==='nuForm'){const b=$('nuBtn');b.disabled=true;
     const body={full_name:$('nu_name').value.trim(),email:$('nu_mail').value.trim(),role:$('nu_role').value,also_seller:$('nu_also').checked,password:$('nu_pw').value};
     const {data:r,error}=await sb.functions.invoke('users',{body});b.disabled=false;
@@ -643,6 +650,8 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='logout'){if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut({scope:'local'});me=null;cur=null;loginView();fone();return}
   if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
+  // 29/12: the manager sets a new password for an employee from the users screen
+  if(t.dataset.pw){modal(`<h2>סיסמה חדשה ל${esc(t.dataset.pwn)}</h2><form id="pwSetForm" data-id="${t.dataset.pw}" autocomplete="off"><label>סיסמה חדשה (לפחות 6 תווים)<input id="pwSetVal" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></label><div class="btns"><button class="b p" type="submit" id="pwSetBtn">שמירה</button><button class="b" type="button" data-close>ביטול</button></div></form>`);setTimeout(()=>{const i=$('pwSetVal');if(i)i.focus()},50);return}
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
   if(t.dataset.st&&(t.closest('.t2-tabs')||t.classList.contains('t2-back'))){sTab=t.dataset.st;if(sTab!=='search')sResults=null;render();return}
   if(t.dataset.lt){lTab=t.dataset.lt;render();return}

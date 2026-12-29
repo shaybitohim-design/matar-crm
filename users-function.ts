@@ -13,6 +13,14 @@ Deno.serve(async (req) => {
     const { data: prof } = await admin.from("profiles").select("role,active").eq("id", user.id).single();
     if (!prof?.active || prof.role !== "admin") return json({ error: "admin only" }, 403);
     const b = await req.json().catch(() => ({}));
+    // 29/12: manager sets a new password for an existing employee
+    if (b.action === "set_password") {
+      const pw = String(b.password || "");
+      if (!b.id || pw.length < 6) return json({ error: "סיסמה של לפחות 6 תווים" }, 400);
+      const { error } = await admin.auth.admin.updateUserById(String(b.id), { password: pw });
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true });
+    }
     const email = String(b.email || "").trim().toLowerCase();
     const password = String(b.password || "");
     const full_name = String(b.full_name || "").trim();
