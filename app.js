@@ -140,7 +140,7 @@ function survey(){
   const now=pad(new Date().getHours())+':'+pad(new Date().getMinutes());
   // ----- right panel -----
   const bar=dialOn
-    ?`<div class="t2-bar on"><span>📞 זמינה – ממתינה לשיחה</span><button id="dialOff" class="t2-barbtn" aria-label="הפסקת החייגן">❚❚</button></div>`
+    ?`<div class="t2-bar on"><span>📞 ${cur?'החייגן פועל':'זמינה – ממתינה לשיחה'}</span><button id="dialOff" class="t2-stbtn" style="background:#fc4929;padding:0 14px;white-space:nowrap">⏸ הפסקת החייגן</button></div>`
     :`<button class="t2-bar" id="dialOn" ${dialList?'':'data-need="1"'}><span>📞 הפעלת חייגן אוטומטי</span><span class="t2-barbtn">▶</span></button>`;
   const setup=`<div class="t2-setup"><div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>
     <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select></div>`;
@@ -179,6 +179,7 @@ function survey(){
     <p class="mute">כשלקוח עונה, הכרטיס שלו ייפתח כאן.</p>
     <button class="t2-stbtn" id="dialOff" style="background:#fc4929;padding:0 24px">⏸ הפסקת החייגן</button></div>`
     :`<div class="t2-start"><div class="t2-sth">הפעלת חייגן אוטומטי</div><div class="t2-stb">
+      <p class="mute" style="margin:0 0 8px">${phone.state==='off'?'⏹ החייגן כבוי והטלפון מנותק. לא ייכנסו שיחות.':phone.state==='ready'?'החייגן כבוי, אבל הטלפון עדיין מחובר ושיחות יכולות להיכנס. <button class="t2-link" id="phoneOff">ניתוק הטלפון</button>':''}</p>
       <div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור טלפון</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>
       <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
       <button class="t2-stbtn" id="dialOn" ${dialList?'':'data-need="1"'}>הפעלת חייגן אוטומטי</button></div></div>`}
@@ -322,7 +323,8 @@ function ask(){
    <form id="askForm" style="display:flex;gap:8px;margin-top:10px"><textarea id="askQ" rows="2" placeholder="למשל: מה הפוליסות של ישראל ישראלי ת.ז. 123456789?" style="flex:1;resize:none"></textarea><button class="b p" type="submit" style="min-width:90px">שלח</button></form></div>`}
 // rates comparison page (copied from the artifact "השוואת תעריפי ביטוח"), shown inside the site
 function rates(){return `<iframe id="ratesFrame" src="/rates.html?v=1" title="תעריפונים" style="width:100%;height:calc(100vh - 90px);border:0;border-radius:12px;background:#fff"></iframe>`}
-function render(){if(!me)return;if(view==='rates'&&$('ratesFrame')){renderTabs();return}if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users,rates,ask}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
+const dialBan=()=>`<div id="dialBan" class="t2-bar on" style="cursor:default;margin-bottom:12px;border-radius:8px"><span>📞 החייגן פועל – לקוחות מחוברים אלייך אוטומטית</span><button id="dialOff" class="t2-stbtn" style="background:#fc4929;padding:0 14px;white-space:nowrap">⏸ הפסקת החייגן</button></div>`;
+function render(){if(!me)return;if(view==='rates'&&$('ratesFrame')){renderTabs();return}if(!skipKeep&&cur)Object.assign(cur,readCard());skipKeep=false;renderTabs();app.innerHTML=(me.role==='admin'?numBanner():'')+(dialOn&&view!=='survey'?dialBan():'')+(view==='lists'?'':spamBanner(true))+({survey,dist,seller,lists,mgr,users,rates,ask}[view]||survey)();if(view==='survey'&&!cur&&dialOn)$('ph')?.focus();fone()}
 
 
 // ---------- browser phone (Voicenter WebRTC via opensips-js) ----------
@@ -342,13 +344,16 @@ function phoneDialog(msg){
   ${msg?`<div class="alert" style="margin-top:10px">${esc(msg)}</div>`:''}
   <div class="btns"><button class="b p" type="submit">חיבור</button><button class="b" type="button" data-close>ביטול</button></div></form>`);
 }
-let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
+let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';availStop();dialOn=false;feedInfo=null;const b=$('dialBan');if(b)b.remove();render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
 window.addEventListener('pagehide',()=>{availStop();try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
 // calls from the dialer queue reach only someone who pressed "start dialer" (like ToChat): otherwise the phone is on do-not-disturb and the queue passes the customer to the next free surveyor
 // 27/12: do-not-disturb answered every queue call with 'busy' when ANY open tab on the same extension had the dialer off,
 // so Voicenter saw the surveyor as busy and marked all dialer calls 'busy'. It is never used now – a tab without the dialer just rings with answer / decline.
 // the phone is connected only while the dialer is on, so only surveyors who pressed "start dialer" get queue calls
 function phoneStop(){const ua=phone.ua;phone.ua=null;try{ua&&ua.stop&&ua.stop()}catch(e){}phone.state='off';render()}
+// 29/12: one way to stop the dialer (button, logout, session ended, another tab took the phone): no new numbers go out and the phone is disconnected, so queue calls cannot reach her
+function stopDialer(){availStop();dialOn=false;feedInfo=null;ringStop();const b=$('dialBan');if(b)b.remove();
+  if(phone.callId){phone.stopAfter=true;toast('החייגן הופסק. הטלפון יתנתק בסוף השיחה הזאת');render()}else{phoneStop();toast('החייגן הופסק. הטלפון מנותק')}}
 function waitReady(ms){return new Promise(ok=>{const t0=Date.now();const iv=setInterval(()=>{if(phone.state==='ready'){clearInterval(iv);ok(true)}else if(Date.now()-t0>ms||phone.state==='error'){clearInterval(iv);ok(false)}},250)})}
 function applyDND(){try{phone.ua&&phone.ua.audio.setDND(false)}catch(e){}}
 async function phoneConnect(u,p){
@@ -390,11 +395,11 @@ async function feedDialer(listId,quiet){if(!listId||!dialOn||busy()||pacing)retu
   // numbers sent in the last 90 seconds that have no result yet are still ringing – count them too, so we never have more than PACE calls out at once
   let fly=0;try{const {count}=await sb.from('leads').select('id',{count:'exact',head:true}).eq('list_id',+listId).eq('sent_to_dialer',true).gt('sent_at',new Date(Date.now()-40e3).toISOString());fly=count||0}catch(e){}
   // 27/12: Voicenter itself dials at most its 'parallel calls' setting; we only keep PACE numbers waiting there so it never runs dry between calls
-  const need=PACE-pend;if(need<=0||busy())return;
+  const need=PACE-pend;if(need<=0||busy()||!dialOn)return;
   if(!quiet){feedInfo={sent:1,msg:'מכניס מספרים לחייגן…'};render()}
   let {data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}});
   // the login token may have just expired (e.g. the tab was in the background): renew it and try once more before showing an error
-  if(error||r?.error){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}}))}catch(e){}}
+  if((error||r?.error)&&dialOn){try{await sb.auth.refreshSession();({data:r,error}=await sb.functions.invoke('dialer',{body:{action:'add',list_id:+listId,limit:need}}))}catch(e){}}
   if(error||r?.error){let m=r?.error||error.message;try{m=(await error.context.json()).error||m}catch(e){}feedInfo={sent:0,msg:'לא הצלחתי להכניס מספרים לחייגן: '+m};render();return}
   if(r.sent){const w=await dialingNow(listId);feedInfo={sent:r.sent,msg:w||'החייגן מחייג'};render();return}
   if(fly>0){const w=await dialingNow(listId);const m=w||'החייגן מחייג – מחכים שמישהו יענה';if(!feedInfo||feedInfo.msg!==m){feedInfo={sent:fly,msg:m};render()}return}
@@ -648,7 +653,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
-  if(t.id==='logout'){if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut({scope:'local'});me=null;cur=null;loginView();fone();return}
+  if(t.id==='logout'){if(phone.callId){toast('קודם מנתקים את השיחה');return}if(dialOn||phone.ua)stopDialer();if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut({scope:'local'});me=null;cur=null;loginView();fone();return}
   if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
   // 29/12: the manager sets a new password for an employee from the users screen
   if(t.dataset.pw){modal(`<h2>סיסמה חדשה ל${esc(t.dataset.pwn)}</h2><form id="pwSetForm" data-id="${t.dataset.pw}" autocomplete="off"><label>סיסמה חדשה (לפחות 6 תווים)<input id="pwSetVal" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></label><div class="btns"><button class="b p" type="submit" id="pwSetBtn">שמירה</button><button class="b" type="button" data-close>ביטול</button></div></form>`);setTimeout(()=>{const i=$('pwSetVal');if(i)i.focus()},50);return}
@@ -658,8 +663,9 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast('בוחרים קמפיין');return}
-  if(t.id==='dialOn'){if(phone.state!=='ready'){const sv=sipSaved();if(!sv||!sv.p){phoneDialog();return}toast('מחבר את הטלפון…');(async()=>{if(phone.state!=='connecting')phoneConnect(sv.u,sv.p);if(await waitReady(15000)){const b=$('dialOn');if(b)b.click()}else toast('לא הצלחתי לחבר את הטלפון')})();return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
-  if(t.id==='dialOff'){availStop();dialOn=false;feedInfo=null;if(phone.callId)phone.stopAfter=true;else phoneStop();render();return}
+  if(t.id==='dialOn'){if(phone.state!=='ready'){const sv=sipSaved();if(!sv||!sv.p){phoneDialog();return}toast('מחבר את הטלפון…');(async()=>{if(phone.state!=='connecting')phoneConnect(sv.u,sv.p);if(await waitReady(15000)){const b=$('dialOn');if(b)b.click()}else toast('לא הצלחתי לחבר את הטלפון')})();return}dialOn=true;phone.stopAfter=false;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
+  if(t.id==='dialOff'){stopDialer();return}
+  if(t.id==='phoneOff'){stopDialer();return}
   if(t.id==='phoneSwitch'){phoneDialog();return}
   if(t.id==='phoneBtn'){const sv=sipSaved();if(sv&&sv.p&&phone.state==='off'){phoneConnect(sv.u,sv.p)}else phoneDialog();return}
   if(t.id==='newLead'){modal(`<h2>יצירת לקוח/ה חדש/ה</h2><p class="mute">לקוח שנוסף כאן לא נכנס לחייגן. הוא נפתח בכרטיס, וממשיכים איתו כרגיל: מעוניין, שיחה חוזרת וכו'.</p>
@@ -738,7 +744,7 @@ document.addEventListener('change',async e=>{
 });
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(me&&h!==view&&tabsFor(me.role).some(t=>t[0]===h)){cur=null;go(h)}});
-sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;loginView()}});
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){if(me&&(dialOn||phone.ua))stopDialer();me=null;loginView()}});
 afterLogin();
 
 document.addEventListener('input',e=>{if(e.target.id==='foneNum')foneNum=e.target.value;
