@@ -169,7 +169,7 @@ function survey(){
   }else if(sTab==='cb'){
     rbody=`${hot.length?`<div class="t2-count">${hot.length} לידים לחלוקה</div><div class="t2-list" style="flex:none;max-height:40%">${hot.map(l=>item({...l,_k:'hot'})).join('')}</div>`:''}<div class="t2-count">${cbsAll.length} שיחות מעקב</div><div class="t2-list">${cbsAll.map(item).join('')||'<div class="t2-empty">אין שיחות מעקב</div>'}</div>`;
   }else{rbody=`<div class="t2-list">${mine.map(item).join('')||'<div class="t2-empty">אין עדיין לקוחות בטיפול היום</div>'}</div>`}
-  const right=`<aside class="t2-right">${cur||dialOn?bar:''}${tabs}${rbody}</aside>`;
+  const right=`<aside class="t2-right">${cur||dialOn?bar:''}${pendBox()}${tabs}${rbody}</aside>`;
   // ----- middle -----
   let mid;
   if(!cur){mid=dialOn?`<div class="t2-box t2-wait"><div class="t2-waitic">📞</div><h2>ממתינים לשיחה…</h2>
@@ -184,7 +184,7 @@ function survey(){
       <select id="dialList" aria-label="בחירת קמפיין"><option value="">בחירת קמפיין</option>${opt(lists.map(x=>[String(x.id),x.name+' ('+(x.total||0).toLocaleString('he-IL')+')']),dialList)}</select>
       <button class="t2-stbtn" id="dialOn" ${dialList?'':'data-need="1"'}>הפעלת חייגן אוטומטי</button></div></div>`}
   else{const l=cur;const st=l.stage==='cb'?`<b class="t2-fu">Follow Up</b> (${esc([l.cb_time,dayLbl(l.cb_date)].filter(Boolean).join(', '))})`:esc(l.id?(STAGE[l.stage]||''):'חדש');
-    const ev=[...(l._ev||[]).filter(e=>e.action!=='sip_invite'),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+    const ev=[...(l._ev||[]).filter(e=>!/^sip_/.test(e.action)),...(l._calls||[]).map(c=>({action:'call',at:c.at,call:c}))].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
     const lastCall=(l._calls||[]).filter(c=>Array.isArray(c.transcript)&&c.transcript.length).slice(-1)[0];
     // events copied from ToChat (Idan's mirrored leads) – shown like ToChat's history
     const tcEv=e=>{const d=e.data||{};
@@ -345,7 +345,7 @@ function phoneDialog(msg){
   <div class="btns"><button class="b p" type="submit">חיבור</button><button class="b" type="button" data-close>ביטול</button></div></form>`);
 }
 let phoneBC=null;try{phoneBC=new BroadcastChannel('matar-phone');phoneBC.onmessage=e=>{if(e.data==='takeover'&&phone.ua){const old=phone.ua;phone.ua=null;try{old.stop&&old.stop()}catch(_){}phone.state='off';availStop();dialOn=false;feedInfo=null;const b=$('dialBan');if(b)b.remove();render();toast('הטלפון עבר ללשונית אחרת')}}}catch(e){}
-window.addEventListener('pagehide',()=>{availStop();try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
+window.addEventListener('pagehide',()=>{try{stashCard()}catch(e){}availStop();try{phone.ua&&phone.ua.stop&&phone.ua.stop()}catch(e){}});
 // calls from the dialer queue reach only someone who pressed "start dialer" (like ToChat): otherwise the phone is on do-not-disturb and the queue passes the customer to the next free surveyor
 // 27/12: do-not-disturb answered every queue call with 'busy' when ANY open tab on the same extension had the dialer off,
 // so Voicenter saw the surveyor as busy and marked all dialer calls 'busy'. It is never used now – a tab without the dialer just rings with answer / decline.
@@ -412,8 +412,8 @@ function pauseDialer(){} // cancelling waiting calls mid-shift stopped Voicenter
 async function resumeDialer(){if(!(dialOn&&dialList))return;try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList,true)}
 function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
   clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
-  if(view!=='survey'){render();return}
-  if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}}
+  const fromDialer=dialOn||!!phone.stopAfter;if(view!=='survey'&&!dialOn){render();return}
+  if(normPhone(num))openCard(num,fromDialer);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}}
 // every answer attempt is logged (sip_answer) so a failed auto-answer can be seen afterwards
 async function plog(action,data,num){try{const p=normPhone(num||phone.num||'');if(!p)return;const {data:l}=await sb.from('leads').select('id').eq('phone',p).maybeSingle();if(!l)return;
   await sb.from('lead_events').insert({lead_id:l.id,user_id:me&&me.id,action,data:Object.assign({dialOn,dialList,view,cur:!!cur},data||{})})}catch(e){}}
@@ -476,13 +476,13 @@ function fone(){let d=$('fone');if(!me){if(d)d.remove();return}
   const inCall=!!phone.callId;
   const st=`<div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>`;
   const keys=['1','2','3','4','5','6','7','8','9','*','0','#'].map(k=>`<button type="button" data-key="${k}">${k}</button>`).join('');
-  d.innerHTML=`<button id="foneTgl" class="fone-tgl${inCall?' on':''}" aria-expanded="${foneOpen}" aria-label="טלפון">📞${inCall?' <span id="foneT" dir="ltr">'+fmtDur()+'</span>':''}</button>
-  ${foneOpen||inCall?`<div class="fone-pan">${st}
-   ${inCall?`<div class="fone-call"><b>בשיחה</b> <span dir="ltr" id="callTimer">${fmtDur()}</span></div><div class="fone-row"><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div><div class="fone-pad">${keys}</div>`
+  d.innerHTML=`<button id="foneTgl" class="fone-tgl${inCall?' on':''}" aria-expanded="${foneOpen}" aria-label="טלפון">📞${inCall&&!(view==='survey'&&cur)?' <span id="foneT" dir="ltr">'+fmtDur()+'</span>':''}</button>
+  ${foneOpen||(inCall&&!(view==='survey'&&cur))?`<div class="fone-pan">${st}
+   ${inCall?`<div class="fone-call"><b>בשיחה</b> <span dir="ltr" id="foneT2">${fmtDur()}</span></div><div class="fone-row"><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div><div class="fone-pad">${keys}</div>`
    :`<input id="foneNum" dir="ltr" inputmode="tel" placeholder="מספר טלפון" value="${esc(foneNum)}" autocomplete="off"><div class="fone-pad">${keys}</div><div class="fone-row"><button class="b p" id="foneCall">📞 חיוג</button><button class="b" id="foneDel">⌫</button></div>`}</div>`:''}`;
   if(keep){const i=$('foneNum');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
 const fmtDur=()=>{const s=phone.start?Math.floor((Date.now()-phone.start)/1000):0;return pad(Math.floor(s/60))+':'+pad(s%60)};
-setInterval(()=>{if(phone.callId){const t=$('foneT');if(t)t.textContent=fmtDur()}},1000);
+setInterval(()=>{if(phone.callId){for(const i of ['foneT','foneT2']){const t=$(i);if(t)t.textContent=fmtDur()}}},1000);
 function foneDial(){const raw=(foneNum||'').replace(/[^\d*#+]/g,'');let n=raw.startsWith('+972')?'0'+raw.slice(4):raw;
   if(phone.state!=='ready'){const sv=sipSaved();if(!sv||!sv.p){phoneDialog();return}toast('מחבר את הטלפון…');(async()=>{if(phone.state!=='connecting')phoneConnect(sv.u,sv.p);if(await waitReady(15000))foneDial()})();return}
   if(n.length<3){toast('מקלידים מספר');return}
@@ -495,18 +495,43 @@ async function autoLead(n){try{if(!/^0\d{8,9}$/.test(n))return;if(!(me.role==='s
   const {error}=await sb.from('leads').insert({phone:n,name:'',stage:'seller',seller_id:me.id,status:'בטיפול',assigned_at:new Date().toISOString(),extra:'נפתח אוטומטית מחיוג ידני'});
   if(!error){toast('נפתח ליד חדש ב"הלידים שלי" למספר '+n);setTimeout(()=>refresh(true),1500)}}catch(e){}}
 function callBar(){
-  if(phone.callId)return `<div class="callbar on"><span class="pulse"></span><b>בשיחה</b> <span id="callTimer" dir="ltr">00:00</span><span style="flex:1"></span><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div>`;
-  if(phone.ended)return `<div class="callbar"><b>השיחה הסתיימה</b> – ממלאים את הפרטים ובוחרים תוצאה</div>`;
+  if(phone.callId)return `<div class="callbar on"><span class="pulse"></span><b>בשיחה</b> <span id="callTimer" dir="ltr">${fmtDur()}</span><span style="flex:1"></span><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div>`;
+  if(phone.ended)return `<div class="callbar"><b>השיחה הסתיימה</b> – בוחרים תוצאה. "לא רלוונטי" ו"לא ענה" נשמרים בלחיצה אחת</div>`;
   return '';
 }
 
+// ---------- calls waiting for a result ----------
+// 29/12: when the next customer comes in (or the card is closed) before a result was chosen, the card is kept in a short list so she can go back to it.
+// Only id, phone, name and time are kept on the computer; what she already typed is saved on the lead itself.
+const pendKey=()=>'matar.pend.'+me.id;
+function pendList(){try{return JSON.parse(localStorage.getItem(pendKey())||'[]')}catch(e){return []}}
+function pendSave(a){try{localStorage.setItem(pendKey(),JSON.stringify(a.slice(0,30)))}catch(e){}}
+function pendDrop(id){pendSave(pendList().filter(x=>x.id!==id))}
+async function stashCard(){const l=cur;if(!me||!l||!l._needs||!l.id||['hot','seller'].includes(l.stage))return;
+  const f=readCard();l._needs=false;
+  pendSave([{id:l.id,phone:l.phone,name:f.name||l.name||'',t:Date.now()},...pendList().filter(x=>x.id!==l.id)]);
+  toast('הכרטיס של '+(f.name||showPhone(l.phone))+' נשמר ב"ממתינים לתוצאה"');
+  const row={name:f.name,insurance:f.insurance,id_num:f.id_num,birth:f.birth||null,id_issue:f.id_issue||null,email:f.email,notes:f.notes};
+  for(const k of Object.keys(row))if(row[k]===undefined)delete row[k];
+  const {error}=await sb.from('leads').update(row).eq('id',l.id);if(error)fail(error,'הפרטים שהוקלדו בכרטיס הקודם לא נשמרו')}
+function pendBox(){const a=pendList().filter(x=>!cur||x.id!==cur.id);if(!a.length)return '';
+  return `<div class="t2-pend" style="background:#fff7e0;border-bottom:1px solid #f0d58a;max-height:40%;overflow-y:auto;flex:none"><div class="t2-count" style="font-weight:700;color:#7a5200">⏳ ממתינים לתוצאה (${a.length})</div>${a.map(x=>`<div style="padding:8px 14px;border-bottom:1px solid #f3e3b3"><b>${esc(x.name||showPhone(x.phone))}</b> <span class="mute">${esc(fmtTime(new Date(x.t).toISOString()))}</span><div style="display:flex;gap:6px;margin-top:6px"><button class="b" data-pendopen="${x.id}" style="flex:1;min-height:36px;padding:4px 8px">פתיחת הכרטיס</button><button class="b" data-pendno="${x.id}" style="flex:1;min-height:36px;padding:4px 8px;color:#c62f12">✕ לא רלוונטי</button></div></div>`).join('')}</div>`}
+// one click from the list; it never touches the card or the call that is open now
+async function pendNo(id){const p=pendList().find(x=>String(x.id)===String(id));if(!p){render();return}
+  const {data:l,error:e1}=await sb.from('leads').select('id,stage,calls,handled_at').eq('id',p.id).single();if(e1){fail(e1);render();return}
+  if(['hot','seller'].includes(l.stage)||(l.handled_at&&Date.parse(l.handled_at)>p.t)){pendDrop(p.id);toast('הלקוח הזה כבר טופל');render();return}
+  const {error}=await sb.from('leads').update({stage:'no',surveyor_id:me.id,handled_at:new Date().toISOString(),calls:(l.calls||0)+1}).eq('id',p.id);
+  if(error){fail(error,'השמירה נכשלה – נסו שוב');render();return}
+  sb.from('lead_events').insert({lead_id:p.id,user_id:me.id,action:'no',data:{}}).then(()=>{});
+  pendDrop(p.id);toast((p.name||showPhone(p.phone))+' – סומן לא רלוונטי');if(cur)render();else await refresh()}
 // ---------- customer card ----------
-async function openCard(raw){
+async function openCard(raw,needs){
   const p=normPhone(raw);if(!p){toast('מספר לא תקין');return}
   view='survey';renderTabs();
   const {data:l,error}=await sb.from('leads').select(COLS).eq('phone',p).maybeSingle();
   if(error){fail(error);return}
-  cur=l||{phone:p,name:'',extra:'',stage:'pool',calls:0};pick=null;lTab='act';sTab='mine';
+  const was=!!(cur&&cur.phone===p&&cur._needs);if(cur&&cur.phone!==p)stashCard();
+  cur=l||{phone:p,name:'',extra:'',stage:'pool',calls:0};cur._needs=!!needs||was||pendList().some(x=>x.id===cur.id);pick=null;lTab='act';sTab='mine';
   try{const k='matar.recent.'+me.id;let r=JSON.parse(localStorage.getItem(k)||'[]').filter(x=>x.p!==p);r.unshift({p,n:cur.name||'',t:new Date().toISOString()});localStorage.setItem(k,JSON.stringify(r.slice(0,50)))}catch(e){}
   if(cur.id){const {data:ev}=await sb.from('lead_events').select('action,data,at,user_id').eq('lead_id',cur.id).order('at').limit(200);cur._ev=ev||[]}
   {const {data:cl}=await sb.from('calls').select('at,type,status,duration,extension,rep,record_url,summary,transcript').eq('phone',p).order('at').limit(100);cur._calls=cl||[]}
@@ -515,13 +540,14 @@ async function openCard(raw){
 }
 function readCard(){const m={name:'c_name',insurance:'c_ins',id_num:'c_id',birth:'c_birth',id_issue:'c_issue',email:'c_mail',notes:'c_notes',cb_date:'c_cbd',cb_time:'c_cbt',status:'c_sst',seller_cb:'c_scb',seller_cbt:'c_scbt',price:'c_price',seller_notes:'c_snotes'};const o={};
   for(const [k,id] of Object.entries(m)){const el=$(id);if(el){let v=el.value.trim();if(['birth','id_issue','cb_date','seller_cb','price'].includes(k)&&!v)v=null;o[k]=v}else if(cur&&k in cur)o[k]=cur[k]??(['birth','id_issue','cb_date','seller_cb','price'].includes(k)?null:'')}return o}
+function doneCard(card,id){card._needs=false;pendDrop(id);if(cur===card){cur=null;phone.ended=false;clearPhoneParam()}}
 async function outcome(o){
   if(o!=='close'&&cur&&me.role==='surveyor'&&['hot','seller'].includes(cur.stage)){toast('הליד כבר הועבר לחלוקה – אי אפשר לטפל בו');return}
   if(o==='go'){if(!pick){toast('בוחרים סטטוס: Follow Up, עסקה נסגרה, לא רלוונטי או לא ענה');return}o=pick}
   if(o==='vm'){await voicemail();return}
   if(o==='na'&&cur&&cur.id&&cur.stage==='cb'){await voicemail(true);return}
-  if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}cur=null;phone.ended=false;clearPhoneParam();render();resumeDialer();return}
-  const f=readCard();
+  if(o==='close'){if(phone.callId){toast('קודם מנתקים את השיחה');return}stashCard();cur=null;phone.ended=false;clearPhoneParam();render();resumeDialer();return}
+  const card=cur,f=readCard();
   if(o==='cb'&&!f.cb_date)f.cb_date=dLocal(new Date(Date.now()+864e5));
   const stage=o==='na'?(cur.stage&&!['pool','na'].includes(cur.stage)?cur.stage:'na'):o;
   const row={...f,stage,surveyor_id:me.id,handled_at:new Date().toISOString(),calls:(cur.calls||0)+1};
@@ -534,7 +560,7 @@ async function outcome(o){
   if(res.error){btns.forEach(b=>b.disabled=false);fail(res.error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:res.data.id,user_id:me.id,action:o,data:{to:to||undefined,notes:f.notes||undefined,cb_date:o==='cb'?f.cb_date:undefined,cb_time:o==='cb'?f.cb_time:undefined}}).then(()=>{});
   toast({hot:to?'הליד הועבר ל'+pname(to):'הליד הועבר לאיציק לחלוקה',cb:'נקבעה שיחה חוזרת',no:'סומן לא רלוונטי',na:'נשמר'}[o]);
-  cur=null;phone.ended=false;clearPhoneParam();resumeDialer();await refresh();
+  doneCard(card,res.data.id);resumeDialer();await refresh();
 }
 // voicemail answered: hang up and send the lead back to the dialer by the same retry rule as unanswered calls
 // (copied from ToChat: attempts 1-9 every 3 hours, 9-13 once a day, at most 3 a day, after 13 the lead is closed; dialing hours Sun-Thu 09:00-18:00)
@@ -556,10 +582,10 @@ async function voicemail(fuNa){
   const fu=fuNa||cur.stage==='cb';
   if(phone.callId){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){}}
   if(!cur.id){cur=null;phone.ended=false;render();toast('נותק');resumeDialer();return}
+  const card=cur,f=readCard();
   const {data:l,error:e1}=await sb.from('leads').select('id,dial_attempts,dial_day,dial_day_n,calls').eq('id',cur.id).single();
   if(e1){fail(e1);return}
   const now=new Date(),day=dLocal(now),dn=(l.dial_day===day?(l.dial_day_n||0):0)+1,n=(l.dial_attempts||0)+1;
-  const f=readCard();
   const row={notes:f.notes,surveyor_id:me.id,handled_at:now.toISOString(),calls:(l.calls||0)+1,dial_attempts:n,dial_day:day,dial_day_n:dn,sent_to_dialer:false};
   const max=fu?10:13;
   if(n>=max){row.stage='na';row.next_try=null}else{row.stage='pool';row.next_try=(fu?nextTryFU(now,n,l.id):nextTryLocal(now,n,dn,l.id)).toISOString()}
@@ -567,7 +593,7 @@ async function voicemail(fuNa){
   if(error){fail(error,'השמירה נכשלה – נסו שוב');return}
   sb.from('lead_events').insert({lead_id:l.id,user_id:me.id,action:fuNa?'na':'vm',data:{fu:fu||undefined,attempt:n,next_try:row.next_try||undefined}}).then(()=>{});
   toast(n>=max?(fu?'Follow Up – ':'תא קולי – ')+max+' ניסיונות, הליד סומן "לא ענה"':(fuNa?'לא ענה – ':'תא קולי – ')+'הליד יחזור לחייגן '+new Date(row.next_try).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}));
-  cur=null;phone.ended=false;clearPhoneParam();resumeDialer();await refresh();
+  doneCard(card,l.id);resumeDialer();await refresh();
 }
 function clearPhoneParam(){try{if(location.search)history.replaceState(null,'',location.pathname+'#'+view)}catch(e){}}
 
@@ -653,13 +679,16 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
-  if(t.id==='logout'){if(phone.callId){toast('קודם מנתקים את השיחה');return}if(dialOn||phone.ua)stopDialer();if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut({scope:'local'});me=null;cur=null;loginView();fone();return}
+  if(t.id==='logout'){if(phone.callId){toast('קודם מנתקים את השיחה');return}if(dialOn||phone.ua)stopDialer();try{await stashCard()}catch(e){}if(chan){sb.removeChannel(chan);chan=null}await sb.auth.signOut({scope:'local'});me=null;cur=null;loginView();fone();return}
   if(t.id==='chpw'){afterLogin.pwDone=false;setPwView();return}
   // 29/12: the manager sets a new password for an employee from the users screen
   if(t.dataset.pw){modal(`<h2>סיסמה חדשה ל${esc(t.dataset.pwn)}</h2><form id="pwSetForm" data-id="${t.dataset.pw}" autocomplete="off"><label>סיסמה חדשה (לפחות 6 תווים)<input id="pwSetVal" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></label><div class="btns"><button class="b p" type="submit" id="pwSetBtn">שמירה</button><button class="b" type="button" data-close>ביטול</button></div></form>`);setTimeout(()=>{const i=$('pwSetVal');if(i)i.focus()},50);return}
-  if(t.dataset.v){cur=null;go(t.dataset.v);return}
+  if(t.dataset.v){stashCard();cur=null;go(t.dataset.v);return}
   if(t.dataset.st&&(t.closest('.t2-tabs')||t.classList.contains('t2-back'))){sTab=t.dataset.st;if(sTab!=='search')sResults=null;render();return}
   if(t.dataset.lt){lTab=t.dataset.lt;render();return}
+  if(t.dataset.pendno){t.disabled=true;await pendNo(t.dataset.pendno);return}
+  if(t.dataset.pendopen){if(phone.callId){toast('אפשר לפתוח אחרי שהשיחה הנוכחית תסתיים');return}const x=pendList().find(x=>String(x.id)===t.dataset.pendopen);if(x)await openCard(x.phone,true);return}
+  if(['no','na'].includes(t.dataset.pick)&&cur&&cur._needs&&!phone.callId){pick=t.dataset.pick;outcome(pick);return}
   if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast('בוחרים קמפיין');return}
@@ -743,7 +772,7 @@ document.addEventListener('change',async e=>{
   }
 });
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(me&&h!==view&&tabsFor(me.role).some(t=>t[0]===h)){cur=null;go(h)}});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(me&&h!==view&&tabsFor(me.role).some(t=>t[0]===h)){stashCard();cur=null;go(h)}});
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){if(me&&(dialOn||phone.ua))stopDialer();me=null;loginView()}});
 afterLogin();
 
