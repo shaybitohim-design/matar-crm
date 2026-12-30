@@ -199,7 +199,7 @@ function survey(){
       ${c.summary?`<div class="t2-bub"><b>סיכום AI:</b> ${esc(c.summary)}</div>`:''}${tr?`<details class="t2-tr"${c===lastCall?' open':''}><summary>תמלול השיחה</summary>${tr}</details>`:''}</div></div>`};
     const evs=ev.length?ev.map(e=>{if(e.action==='call')return callEv(e.call);if(e.action==='tc')return tcEv(e);const d=e.data||{};const txt=e.action==='note'?d.text:(d.notes||'');const extra=e.action==='cb'&&d.cb_date?` · ${esc(d.cb_time||'')} | ${esc(d.cb_date)}`:e.action==='seller_update'?` · ${esc(d.status||'')}${d.seller_cb?' · Follow Up '+esc(d.seller_cbt||'')+' | '+esc(dayLbl(d.seller_cb)):''}`:'';
       return `<div class="t2-ev"><span class="t2-evt">${esc(fmtTime(e.at))}</span><span class="t2-evdot ${e.action}"></span><div class="t2-evb"><div><b>${esc(e.action==='hot'&&e.data?.to?'מעוניין – הועבר ישירות ל'+pname(e.data.to):(EV[e.action]||e.action))}</b> · <span class="mute">${esc(pname(e.user_id)||'')}</span>${extra}</div>${txt?`<div class="t2-bub">${esc(txt)}</div>`:''}</div></div>`}).join(''):'<div class="t2-empty">אין עדיין היסטוריה ללקוח הזה</div>';
-    mid=`${callBar()}<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>
+    mid=`<div class="t2-top3"><div class="t2-box"><div class="t2-bt">הערת יצירה</div><div class="t2-bv">${esc(l.extra||'אין הערת יצירה')}</div></div>
      <div class="t2-box"><div class="t2-bt">סטטוס שיחה</div><div class="t2-bv">${st}</div></div>
      <div class="t2-box"><div class="t2-bt">קמפיין</div><div class="t2-bv">📣 ${esc(listName(l.list_id)||'ללא קמפיין')}</div></div></div>
      <div class="t2-box t2-hist"><div class="t2-bt">היסטוריה</div><div class="t2-camp">📣 <b>${esc(listName(l.list_id)||'ללא קמפיין')}</b> | ${st}${l.calls?` | שיחה מספר ${l.calls+1}`:''}</div>
@@ -225,14 +225,16 @@ function survey(){
     ${cur.notes?`<div class="t2-bub"><b>הערות הסוקרת:</b> ${esc(cur.notes)}</div>`:''}
     <label class="t2-in">${cur.stage==='hot'?'העברה למוכרן':'העברה למוכרן אחר'}<select id="c_assign"><option value="">בחירה</option>${opt(sellers().map(p=>[p.id,p.full_name]),cur.stage==='seller'?cur.seller_id:'')}</select></label>
     <button class="t2-fubtn on" id="assignBtn">העבר</button>
-    <div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`<div class="t2-bt">סטטוס ליד</div>
-    <button class="t2-fubtn${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
-    <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">${pick==='hot'?'✓ מעוניין – העבר '+(cur._to?'ל'+esc(pname(cur._to)):'לאיציק'):'✓ מעוניין – העברה'}</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
-    <button class="t2-vm" data-o="vm" title="מנתק את השיחה ומחזיר את הליד לחייגן לניסיון חוזר">📼 תא קולי – ניתוק וניסיון חוזר</button>
-    <button class="t2-link" data-pick="na" style="${pick==='na'?'font-weight:800':''}">${pick==='na'?'● ':''}לא ענה / ניתק</button>
-    <div class="t2-two"><label class="t2-in">שעה<input id="c_cbt" type="time" value="${esc(cur.cb_time||'')}"></label><label class="t2-in">תאריך<input id="c_cbd" type="date" value="${esc(cur.cb_date||'')}"></label></div>
+    <div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:lock?`<div class="alert">🔒 הליד הזה הועבר ${cur.stage==='seller'?'למוכרן':'לאיציק לחלוקה'}. אי אפשר לטפל בו שוב מכאן.</div><div class="t2-foot"><button class="t2-close" data-o="close">יציאה מהכרטיס</button></div>`:cur?`${tcCtl()}<div class="t2-bt">סטטוס ליד</div>
+    <div class="tc-pill${(pick==='cb'||(!pick&&cur.stage==='cb'))?' fu':''}">${pick==='hot'?'עסקה נסגרה':pick==='no'?'לא רלוונטי':pick==='na'?'לא ענה':(pick==='cb'||cur.stage==='cb')?'Follow Up':'ליד חדש'}</div>
+    <div class="t2-two"><button class="t2-ok2${pick==='hot'?' on':''}" data-pick="hot">✓ עסקה נסגרה</button><button class="t2-no2${pick==='no'?' on':''}" data-pick="no">✕ לא רלוונטי</button></div>
+    <div class="t2-bt" style="margin-top:6px">בחירת סטטוס</div>
+    <button class="tc-opt${pick==='cb'?' on':''}" data-pick="cb">Follow Up</button>
+    <div class="t2-two"><button class="tc-opt${pick==='na'?' on':''}" data-pick="na">לא ענה / ניתק</button><button class="tc-opt" data-o="vm" title="מנתק את השיחה ומחזיר את הליד לחייגן לניסיון חוזר">תא קולי</button></div>
+    ${pick==='cb'||pick==='hot'?`<div class="t2-bt" style="margin-top:6px">פרטי סטטוס</div>`:''}
+    ${pick==='cb'?`<div class="t2-two"><label class="t2-in">שעה<input id="c_cbt" type="time" value="${esc(cur.cb_time||'')}"></label><label class="t2-in">תאריך<input id="c_cbd" type="date" value="${esc(cur.cb_date||'')}"></label></div>`:''}
     ${pick==='hot'?`<label class="t2-in">העברה להמשך טיפול אל<select id="c_to">${opt([['','איציק – לחלוקה'],...sellers().filter(p=>p.id!==me.id||me.role!=='surveyor').map(p=>[p.id,p.full_name+' (ישירות)'])],cur._to||'')}</select></label>`:`<label class="t2-in">נציג/ה מטפל/ת<select id="c_rep">${opt([[me.id,'אני - '+me.full_name]],me.id)}</select></label>`}
-    <label class="t2-in">הערה<textarea id="c_notes" rows="3">${esc(cur.notes||'')}</textarea></label>
+    <label class="t2-in">הערה<textarea id="c_notes" rows="3" placeholder="הערה">${esc(cur.notes||'')}</textarea></label>
     <div class="t2-foot"><button class="t2-close" data-o="go">סגירת פנייה ויציאה ⊗</button><button class="t2-x" data-o="close" title="יציאה בלי שמירה" aria-label="יציאה בלי שמירה">✕</button></div>`:'';
   const left=`<aside class="t2-left"><div class="t2-tabs"><button data-lt="act" aria-selected="${tab==='act'}" ${cur?'':'disabled'}>פעולות</button><button data-lt="perf" aria-selected="${tab==='perf'}">הביצועים שלי</button></div>
     <div class="t2-lbody">${tab==='act'?acts:perf}</div></aside>`;
@@ -406,7 +408,7 @@ function pauseDialer(){} // cancelling waiting calls mid-shift stopped Voicenter
 // clearing the waiting calls can leave the Voicenter campaign stopped (21/12), so it is started again before new numbers go in
 async function resumeDialer(){if(!(dialOn&&dialList))return;try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList,true)}
 function startCallUi(id,num){phone.callId=id;pauseDialer();phone.ended=false;phone.start=Date.now();
-  clearInterval(phone.timer);phone.timer=setInterval(()=>{const el=$('callTimer');if(el){const s=Math.floor((Date.now()-phone.start)/1000);el.textContent=pad(Math.floor(s/60))+':'+pad(s%60)}},1000);
+  clearInterval(phone.timer);phone.timer=setInterval(()=>{const s=Math.floor((Date.now()-phone.start)/1000);document.querySelectorAll('#callTimer,#callTimer2').forEach(el=>el.textContent=pad(Math.floor(s/60))+':'+pad(s%60))},1000);
   if(view!=='survey'){render();return}
   if(normPhone(num))openCard(num);else{cur={phone:'',name:'',extra:'',stage:'pool',calls:0};render();toast('שיחה נכנסה בלי מספר מזוהה')}}
 // every answer attempt is logged (sip_answer) so a failed auto-answer can be seen afterwards
@@ -455,7 +457,7 @@ function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
-    tick('end');plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
+    tick('end');plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.held=false;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
@@ -493,6 +495,10 @@ async function autoLead(n){try{if(!/^0\d{8,9}$/.test(n))return;if(!(me.role==='s
   const {data:ex}=await sb.from('leads').select('id').eq('phone',n).maybeSingle();if(ex)return;
   const {error}=await sb.from('leads').insert({phone:n,name:'',stage:'seller',seller_id:me.id,status:'בטיפול',assigned_at:new Date().toISOString(),extra:'נפתח אוטומטית מחיוג ידני'});
   if(!error){toast('נפתח ליד חדש ב"הלידים שלי" למספר '+n);setTimeout(()=>refresh(true),1500)}}catch(e){}}
+// 30/12: call controls inside the actions panel, like ToChat
+function tcCtl(){const inCall=!!phone.callId;const s=phone.start?Math.floor((Date.now()-phone.start)/1000):0;
+  return `<div class="tc-ctl"><div class="tc-st"><span>סטטוס: <b>${inCall?'בשיחה':phone.ended?'השיחה הסתיימה':'מנותק'}</b></span><span id="callTimer2" dir="ltr">${inCall?pad(Math.floor(s/60))+':'+pad(s%60):'--:--'}</span></div>
+  <div class="tc-row"><button class="tc-hang" id="hangBtn" ${inCall?'':'disabled'}>לנתק</button><button class="tc-ic${phone.muted?' on':''}" id="muteBtn" ${inCall?'':'disabled'} title="${phone.muted?'ביטול השתקה':'השתקה'}" aria-label="השתקה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg></button><button class="tc-ic${phone.held?' on':''}" id="holdBtn" ${inCall?'':'disabled'} title="המתנה" aria-label="המתנה"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button><button class="tc-ic" id="padBtn" title="מקלדת" aria-label="מקלדת"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="6" cy="5" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="18" cy="5" r="1.6"/><circle cx="6" cy="11" r="1.6"/><circle cx="12" cy="11" r="1.6"/><circle cx="18" cy="11" r="1.6"/><circle cx="6" cy="17" r="1.6"/><circle cx="12" cy="17" r="1.6"/><circle cx="18" cy="17" r="1.6"/><circle cx="12" cy="22" r="1.6"/></svg></button></div></div>`}
 function callBar(){
   if(phone.callId)return `<div class="callbar on"><span class="pulse"></span><b>בשיחה</b> <span id="callTimer" dir="ltr">00:00</span><span style="flex:1"></span><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div>`;
   if(phone.ended)return `<div class="callbar"><b>השיחה הסתיימה</b> – ממלאים את הפרטים ובוחרים תוצאה</div>`;
@@ -659,7 +665,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.v){cur=null;go(t.dataset.v);return}
   if(t.dataset.st&&(t.closest('.t2-tabs')||t.classList.contains('t2-back'))){sTab=t.dataset.st;if(sTab!=='search')sResults=null;render();return}
   if(t.dataset.lt){lTab=t.dataset.lt;render();return}
-  if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&!$('c_cbd').value){const d=new Date(Date.now()+864e5);$('c_cbd').value=dLocal(d);cur.cb_date=$('c_cbd').value}render();return}
+  if(t.dataset.pick){pick=pick===t.dataset.pick?null:t.dataset.pick;if(pick==='cb'&&cur&&!cur.cb_date){cur.cb_date=dLocal(new Date(Date.now()+864e5))}render();return}
   if(t.dataset.copy){try{navigator.clipboard.writeText(t.dataset.copy);toast('המספר הועתק')}catch(e){}return}
   if(t.id==='dialOn'&&t.dataset.need){toast('בוחרים קמפיין');return}
   if(t.id==='dialOn'){if(phone.state!=='ready'){const sv=sipSaved();if(!sv||!sv.p){phoneDialog();return}toast('מחבר את הטלפון…');(async()=>{if(phone.state!=='connecting')phoneConnect(sv.u,sv.p);if(await waitReady(15000)){const b=$('dialOn');if(b)b.click()}else toast('לא הצלחתי לחבר את הטלפון')})();return}dialOn=true;availSec.from=Date.now();applyDND();render();(async()=>{try{await sb.functions.invoke('dialer',{body:{action:'start'}})}catch(e){}feedDialer(dialList)})();return}
@@ -696,6 +702,8 @@ document.addEventListener('click',async e=>{
     if(phone.callId){toast('נשמר. השיחה עדיין פעילה');return}
     toast('נשמר');cur=null;sTab='cb';phone.ended=false;data=await load('survey');skipKeep=true;render();return}
   if(t.id==='hangBtn'){try{phone.ua.audio.terminateCall(phone.callId)}catch(e){fail(e)}return}
+  if(t.id==='holdBtn'){try{const a=phone.ua.audio;const fn=phone.held?(a.unholdCall||a.resumeCall):(a.holdCall||a.putCallOnHold);if(!fn)throw new Error('המתנה לא נתמכת');fn.call(a,phone.callId);phone.held=!phone.held;render()}catch(e){fail(e)}return}
+  if(t.id==='padBtn'){foneOpen=true;fone();return}
   if(t.id==='muteBtn'){try{phone.muted?phone.ua.audio.unmute():phone.ua.audio.mute();phone.muted=!phone.muted;render()}catch(e){fail(e)}return}
   if(t.dataset.o){outcome(t.dataset.o);return}
   if(t.dataset.open){openCard(t.dataset.open);return}

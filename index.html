@@ -244,6 +244,24 @@ h2{font-weight:500}
 .t2-stbtn{min-height:44px;border:0;border-radius:6px;background:#0cc13f;color:#fff;font-weight:700;font-family:inherit;font-size:15px;cursor:pointer}
 .t2-stbtn[data-need]{background:#e4e6ea;color:#8a93a6}
 .t2-back{display:block;padding:8px 12px;font-size:14px}
+
+/* 30/12: actions panel like ToChat – call controls on top, status pills */
+.tc-ctl{border-bottom:1px solid var(--tcx-line);padding:0 0 12px;margin-bottom:4px}
+.tc-st{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--tcx-mute);margin-bottom:8px}
+.tc-st b{color:var(--tcx-ink);font-weight:500}
+.tc-row{display:flex;gap:6px;align-items:center}
+.tc-hang{flex:1;background:#e0532c;color:#fff;border:0;border-radius:4px;min-height:40px;font:500 15px Heebo,sans-serif;cursor:pointer}
+.tc-hang:disabled{background:#d9dde5;color:#fff;cursor:default}
+.tc-ic{width:38px;height:40px;border:0;background:none;color:#6b7383;border-radius:4px;cursor:pointer;display:grid;place-items:center}
+.tc-ic:hover:not(:disabled){background:#f1f4f9}.tc-ic:disabled{opacity:.35;cursor:default}.tc-ic.on{background:#e8f0fe;color:#3682f4}
+.tc-pill{background:#dbe6f6;color:var(--tcx-ink);border-radius:24px;min-height:40px;display:grid;place-items:center;font:500 15px Heebo,sans-serif}
+.tc-pill.fu{background:#3682f4;color:#fff}
+.tc-opt{background:#fff;border:1px solid var(--tcx-line);color:#3682f4;border-radius:24px;min-height:40px;font:500 14px Heebo,sans-serif;cursor:pointer}
+.tc-opt.on{background:#3682f4;color:#fff;border-color:#3682f4}
+.t2-left .t2-ok2,.t2-left .t2-no2{border:1px solid var(--tcx-line);color:var(--tcx-ink);font:500 14px Heebo,sans-serif;background:#fff;border-radius:24px}
+.t2-left .t2-ok2.on{background:#0cc13f;border-color:#0cc13f;color:#fff}.t2-left .t2-no2.on{background:#e0532c;border-color:#e0532c;color:#fff}
+.t2-lbody .t2-bt{font:500 14px Heebo,sans-serif;color:var(--tcx-ink)}
+.t2-close{background:#3682f4;font:500 15px Heebo,sans-serif;border-radius:4px}
 </style>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -257,6 +275,6 @@ h2{font-weight:500}
 <div class="modal" id="modal"><div class="card" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20261230b"></script>
+<script src="app.js?v=20261230c"></script>
 </body>
 </html>
