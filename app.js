@@ -457,7 +457,7 @@ function onCalls(calls){
   const ids=Object.keys(calls||{});
   if(phone.ringId&&!ids.includes(phone.ringId)){ringStop();toast('המתקשר ניתק')}
   if(phone.callId&&!ids.includes(phone.callId)){ // call ended
-    tick('end');plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.held=false;phone.ended=true;clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
+    tick('end');plog('sip_end',{sec:phone.start?Math.round((Date.now()-phone.start)/1000):null});phone.callId=null;phone.held=false;phone.ended=true;foneOpen=false;try{fone()}catch(e){};clearInterval(phone.timer);phone.muted=false;render();if(phone.stopAfter&&!dialOn){phone.stopAfter=false;setTimeout(phoneStop,500)}return}
   if(!phone.callId&&!phone.ringId&&ids.length){
     const id=ids[0],c=calls[id];const num=c._remote_identity?._uri?._user||'';
     if(c.direction!=='incoming'||c._is_confirmed){startCallUi(id,num);return}
@@ -478,7 +478,7 @@ function fone(){let d=$('fone');if(!me){if(d)d.remove();return}
   const st=`<div class="phst ${phone.state}"><span></span>${phoneLbl()}${phone.state!=='ready'?` <button class="t2-link" id="phoneBtn">חיבור</button>`:` <button class="t2-link" id="phoneSwitch">החלפת שלוחה</button>`}</div>`;
   const keys=['1','2','3','4','5','6','7','8','9','*','0','#'].map(k=>`<button type="button" data-key="${k}">${k}</button>`).join('');
   d.innerHTML=`<button id="foneTgl" class="fone-tgl${inCall?' on':''}" aria-expanded="${foneOpen}" aria-label="טלפון">📞${inCall?' <span id="foneT" dir="ltr">'+fmtDur()+'</span>':''}</button>
-  ${foneOpen||inCall?`<div class="fone-pan">${st}
+  ${foneOpen?`<div class="fone-pan">${st}
    ${inCall?`<div class="fone-call"><b>בשיחה</b> <span dir="ltr" id="callTimer">${fmtDur()}</span></div><div class="fone-row"><button class="b" id="muteBtn">${phone.muted?'ביטול השתקה':'השתקה'}</button><button class="b h" id="hangBtn">ניתוק</button></div><div class="fone-pad">${keys}</div>`
    :`<input id="foneNum" dir="ltr" inputmode="tel" placeholder="מספר טלפון" value="${esc(foneNum)}" autocomplete="off"><div class="fone-pad">${keys}</div><div class="fone-row"><button class="b p" id="foneCall">📞 חיוג</button><button class="b" id="foneDel">⌫</button></div>`}</div>`:''}`;
   if(keep){const i=$('foneNum');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}}
